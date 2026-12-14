@@ -3,7 +3,7 @@
 import json
 import re
 
-from . import addresses, clock, errors, formcheck, inbound, laws, outbound, person, records, registry, storage, templates, tracker
+from . import addresses, attention, clock, errors, formcheck, inbound, laws, outbound, person, records, registry, storage, templates, tracker
 
 
 # What a broker's reply usually means. Checked in this order; the first match wins.
@@ -419,13 +419,20 @@ def read_reply(state, ref, text):
     broker, kind = state['brokers'][request['broker']], classify(theirs, state.get('learned', ()))
     result = {'ref': ref, 'broker': broker['name'], 'kind': kind, 'meaning': MEANING[kind] + noted, 'answer': None}
     records.log(request, 'Reply: ' + kind + '.')
+    if request.get('cycle', 1) > 1 and kind not in ('no_record', 'received', 'bounced', 'unclear'):
+        request['repeat_offender'] = True
+        broker['repeat_offender'] = True
+        records.log(request, 'REPEAT OFFENDER: broker still held or required action after prior deletion.')
     number = their_ref(text, theirs)
     if number and number != request.get('their_ref'):  # the first one stays theirs; a later one is kept in the log
         records.log(request, 'Their reference: ' + number + '.')
         request.setdefault('their_ref', number)
         result['their_ref'] = request['their_ref']
     if kind == 'unclear':
+        attention.record_unclear(state, ref, text)
         result['meaning'] += ' Then teach me, so I read the next one myself: teach KIND "a few words from it". KIND is one of: ' + ', '.join(k for k in MEANING if k != 'unclear') + '.'
+    elif kind == 'click_link':
+        attention.record_click_link(state, ref, text)
     # A mail domain anyone can sign up at says nothing about who holds an address there: for a broker at gmail.com, any
     # gmail.com address in a reply would pass for theirs, and the letter would go to a stranger. Such a new address is
     # left for the person to check.
@@ -449,6 +456,8 @@ def read_reply(state, ref, text):
             request.update(subject=subject, body=body)
         request.update(state='draft', draft=outbound.write_draft(mine, moved, request['subject'], request['body'], ref, 'request'))
         result['meaning'] += ' The letter now goes to ' + moved + '. It is on your send page.'
+    elif kind == 'moved':
+        attention.record_moved_untrusted(state, ref, text)
     elif kind in templates.ANSWERS and request['state'] in SETTLED:
         # They already said it is deleted, or that they hold nothing. A demand or "use our form" after that is most often
         # their autoreply again; reopening would answer it, then send the final notice and list them for a complaint

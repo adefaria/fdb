@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FDB // Privacy Enforcement Dashboard</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root, [data-theme="dark"] {
+  --primary: #ef4444;
+  --primary-light: #f87171;
+  --primary-dark: #dc2626;
+  --accent: #fca5a5;
+  --bg-deep: #0b0405;
+  --bg-surface: #14080a;
+  --bg-card: rgba(239, 68, 68, 0.045);
+  --bg-card-hover: rgba(239, 68, 68, 0.085);
+  --border-glass: rgba(248, 113, 113, 0.18);
+  --border-glow: rgba(239, 68, 68, 0.45);
+  --text-main: #fef2f2;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --input-bg: rgba(28, 10, 13, 0.75);
+  --modal-bg: #16090b;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --info: #38bdf8;
+  --bad: #ef4444;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --body-bg: radial-gradient(circle at 12% 12%, rgba(220, 38, 38, 0.14) 0%, transparent 42%),
+             radial-gradient(circle at 88% 82%, rgba(153, 27, 27, 0.12) 0%, transparent 45%),
+             linear-gradient(180deg, #0d0507 0%, #050203 100%);
+}
+[data-theme="light"] {
+  --primary: #dc2626;
+  --primary-light: #ef4444;
+  --primary-dark: #b91c1c;
+  --accent: #991b1b;
+  --bg-deep: #fef2f2;
+  --bg-surface: #ffffff;
+  --bg-card: rgba(255, 255, 255, 0.92);
+  --bg-card-hover: rgba(254, 226, 226, 0.6);
+  --border-glass: rgba(220, 38, 38, 0.22);
+  --border-glow: rgba(220, 38, 38, 0.45);
+  --text-main: #2b090c;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --input-bg: rgba(254, 242, 242, 0.85);
+  --modal-bg: #ffffff;
+  --ok: #059669;
+  --warn: #d97706;
+  --info: #0284c7;
+  --bad: #dc2626;
+  --shadow: 0 10px 25px rgba(185, 28, 28, 0.08);
+  --body-bg: radial-gradient(circle at 15% 15%, rgba(239, 68, 68, 0.10) 0%, transparent 45%),
+             linear-gradient(180deg, #fff5f5 0%, #fee2e2 100%);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background-color: var(--bg-deep);
+  background-image: var(--body-bg);
+  background-attachment: fixed;
+  color: var(--text-main);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  line-height: 1.5;
+}
+.app { max-width: 1440px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+.nav {
+  position: relative; z-index: 30;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1.1rem 1.5rem; background: var(--bg-card); backdrop-filter: blur(20px);
+  border: 1px solid var(--border-glass); border-radius: 18px; box-shadow: var(--shadow); margin-bottom: 1.5rem;
+}
+.brand { display: flex; align-items: center; gap: 0.9rem; }
+.brand-mark {
+  width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--primary), #7f1d1d); color: #fff;
+  font-family: "Outfit", sans-serif; font-weight: 800; font-size: 1.15rem; box-shadow: 0 0 20px rgba(239, 68, 68, 0.35);
+}
+.brand h1 { font-family: "Outfit", sans-serif; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
+.brand small { color: var(--text-muted); font-size: 0.8rem; display: block; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.pill {
+  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.38rem 0.8rem;
+  border-radius: 999px; font-size: 0.8rem; font-weight: 600; border: 1px solid var(--border-glass);
+  background: var(--bg-surface);
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.dot.paused { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.btn {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.95rem;
+  border-radius: 10px; border: 1px solid var(--border-glass); background: var(--bg-surface);
+  color: var(--text-main); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  transition: all 0.16s ease; text-decoration: none;
+}
+.btn:hover { border-color: var(--border-glow); background: var(--bg-card-hover); transform: translateY(-1px); }
+.btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); border-color: transparent; color: #fff; }
+.btn-primary:hover { filter: brightness(1.1); background: linear-gradient(135deg, var(--primary), var(--primary-dark)); }
+.btn-ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.4); color: var(--ok); }
+.btn-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.4); color: var(--warn); }
+.btn-sm { padding: 0.34rem 0.7rem; font-size: 0.78rem; border-radius: 8px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.kpi {
+  padding: 1.1rem 1.25rem; background: var(--bg-card); backdrop-filter: blur(16px);
+  border: 1px solid var(--border-glass); border-radius: 16px; box-shadow: var(--shadow);
+  cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.kpi:hover { transform: translateY(-2px); border-color: var(--border-glow); }
+.kpi.active-card { border-color: var(--primary); background: var(--bg-card-hover); box-shadow: 0 0 22px rgba(239, 68, 68, 0.25); }
+.kpi .label { font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.kpi .val { font-family: "Outfit", sans-serif; font-size: 2rem; font-weight: 800; margin-top: 0.25rem; }
+.kpi.hot { border-color: var(--border-glow); }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
+.tab {
+  padding: 0.55rem 1.1rem; border-radius: 12px; border: 1px solid var(--border-glass);
+  background: var(--bg-card); color: var(--text-secondary); font-weight: 600; font-size: 0.88rem; cursor: pointer;
+}
+.tab.active { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: #fff; border-color: transparent; }
+.badge {
+  display: inline-block; padding: 0.12rem 0.48rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+  background: rgba(239, 68, 68, 0.2); color: var(--accent); margin-left: 0.35rem;
+}
+.tab.active .badge { background: rgba(255, 255, 255, 0.25); color: #fff; }
+.panel { display: none; }
+.panel.active { display: block; }
+.card {
+  background: var(--bg-card); backdrop-filter: blur(18px); border: 1px solid var(--border-glass);
+  border-radius: 16px; padding: 1.25rem; margin-bottom: 1rem; box-shadow: var(--shadow);
+}
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.card-title { font-family: "Outfit", sans-serif; font-size: 1.1rem; font-weight: 700; }
+.mono { font-family: "JetBrains Mono", monospace; font-size: 0.82rem; }
+.snippet {
+  background: var(--input-bg); border: 1px solid var(--border-glass); border-radius: 10px;
+  padding: 0.85rem; font-size: 0.84rem; white-space: pre-wrap; max-height: 220px; overflow: auto; margin: 0.65rem 0;
+}
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.65rem; }
+input, select, textarea {
+  background: var(--input-bg); color: var(--text-main); border: 1px solid var(--border-glass);
+  border-radius: 10px; padding: 0.5rem 0.75rem; font: inherit; font-size: 0.88rem;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--border-glass); font-size: 0.86rem; }
+th { color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
+.status-pill {
+  display: inline-block; padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+  border: 1px solid var(--border-glass);
+}
+.st-done, .st-no_record { color: var(--ok); border-color: rgba(16, 185, 129, 0.4); }
+.st-sent, .st-acknowledged, .st-answered { color: var(--info); border-color: rgba(56, 189, 248, 0.4); }
+.st-form, .st-draft { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); }
+.st-refused, .st-id_wall, .st-bounced { color: var(--bad); border-color: rgba(239, 68, 68, 0.45); }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+.field { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.8rem; }
+.field label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(6px);
+  display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 50;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  width: min(760px, 100%); max-height: 88vh; overflow: auto; background: var(--modal-bg);
+  border: 1px solid var(--border-glow); border-radius: 18px; padding: 1.5rem; box-shadow: var(--shadow);
+}
+.toast {
+  position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--modal-bg); border: 1px solid var(--border-glow);
+  padding: 0.75rem 1.1rem; border-radius: 12px; box-shadow: var(--shadow); display: none; z-index: 60; font-size: 0.88rem;
+}
+.toast.show { display: block; }
+.theme-dropdown { position: relative; display: inline-block; }
+.btn-theme-icon { padding: 0.45rem 0.65rem; font-size: 1rem; line-height: 1; }
+.theme-menu {
+  position: absolute; right: 0; top: calc(100% + 0.4rem); min-width: 140px;
+  background: var(--modal-bg); border: 1px solid var(--border-glass); border-radius: 12px;
+  padding: 0.35rem; box-shadow: var(--shadow); display: none; z-index: 40;
+}
+.theme-menu.active { display: block; }
+.theme-menu-item {
+  width: 100%; display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.65rem;
+  border: none; background: transparent; color: var(--text-main); font: inherit; font-size: 0.84rem;
+  border-radius: 8px; cursor: pointer; text-align: left; text-decoration: none;
+}
+.theme-menu-item:hover { background: var(--bg-card-hover); }
+.theme-menu-item .check { margin-left: auto; opacity: 0; color: var(--primary); font-weight: 700; }
+.theme-menu-item.active .check { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="nav">
+    <div class="brand">
+      <div class="brand-mark" title="Fuck data brokers!">FDB</div>
+      <div>
+        <h1>Data Broker Takedown</h1>
+        <small id="subtitle">Loading status...</small>
+      </div>
+    </div>
+    <div class="actions">
+      <span class="pill"><span class="dot" id="daemon-dot"></span><span id="daemon-label">Daemon</span></span>
+      <button class="btn btn-primary" onclick="runCycle()">Run Cycle Now</button>
+      <div class="theme-dropdown">
+        <button id="btnActions" class="btn" title="Actions &amp; Settings" type="button" aria-haspopup="true" aria-expanded="false">
+          <span>⚙️ Actions ▾</span>
+        </button>
+        <div id="actionsMenu" class="theme-menu" style="min-width:175px;">
+          <button type="button" class="theme-menu-item" onclick="closeMenus();sendQueued()"><span>📤</span> Send Queued</button>
+          <button type="button" class="theme-menu-item" onclick="closeMenus();checkInbox()"><span>📥</span> Check Inbox (IMAP)</button>
+          <button type="button" class="theme-menu-item" id="pause-menu-btn" onclick="closeMenus();togglePause()"><span id="pause-icon">⏸️</span> <span id="pause-label">Pause Daemon</span></button>
+          <button type="button" class="theme-menu-item" onclick="closeMenus();openRequestsFiltered('')"><span>📋</span> All Requests</button>
+          <button type="button" class="theme-menu-item" onclick="closeMenus();switchTab('settings')"><span>⚙️</span> Settings</button>
+        </div>
+      </div>
+      <div class="theme-dropdown">
+        <button id="btnAppSwitcher" class="btn" title="Switch Web Application" type="button" aria-haspopup="true" aria-expanded="false">
+          <span>🛡️ FDB ▾</span>
+        </button>
+        <div id="appMenu" class="theme-menu">
+          <a class="theme-menu-item" href="/?url=/jobhunt" target="_top"><span>💼</span> JobHunt</a>
+          <a class="theme-menu-item" href="/?url=/reachout" target="_top"><span>✉️</span> Reachout</a>
+          <a class="theme-menu-item" href="/?url=/aitrader" target="_top"><span>📈</span> AI Trader</a>
+          <a class="theme-menu-item active" href="/?url=/fdb" target="_top" title="Fuck data brokers!"><span>🛡️</span> FDB <span class="check">✓</span></a>
+        </div>
+      </div>
+      <div class="theme-dropdown">
+        <button id="btnThemeToggle" class="btn btn-theme-icon" title="Theme Selection" type="button" aria-haspopup="true" aria-expanded="false">
+          <span id="themeIcon">💻</span>
+        </button>
+        <div id="themeMenu" class="theme-menu">
+          <button type="button" class="theme-menu-item" data-theme-val="light" onclick="selectThemeMode('light')"><span>☀️</span> Light <span class="check">✓</span></button>
+          <button type="button" class="theme-menu-item" data-theme-val="dark" onclick="selectThemeMode('dark')"><span>🌙</span> Dark <span class="check">✓</span></button>
+          <button type="button" class="theme-menu-item" data-theme-val="system" onclick="selectThemeMode('system')"><span>💻</span> System <span class="check">✓</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi hot active-card" id="card-attention" onclick="switchTab('attention', 'card-attention')" title="Open Needs Attention queue"><div class="label">Needs Attention</div><div class="val" id="k-att">0</div></div>
+    <div class="kpi" id="card-sent" onclick="openRequestsFiltered('sent', 'card-sent')" title="View sent requests waiting for reply"><div class="label">Sent / Waiting</div><div class="val" id="k-sent">0</div></div>
+    <div class="kpi" id="card-done" onclick="openRequestsFiltered('done', 'card-done')" title="View completed deletions"><div class="label">Deleted / Clear</div><div class="val" id="k-done">0</div></div>
+    <div class="kpi" id="card-forms" onclick="switchTab('forms', 'card-forms')" title="Open Forms Queue"><div class="label">Forms Queued</div><div class="val" id="k-forms">0</div></div>
+    <div class="kpi" id="card-unsent" onclick="openRequestsFiltered('draft', 'card-unsent')" title="View unsent draft letters"><div class="label">Unsent Drafts</div><div class="val" id="k-unsent">0</div></div>
+    <div class="kpi" id="card-wd" onclick="switchTab('watchdog', 'card-wd')" title="Brokers due for periodic re-verification &amp; broker directory controls"><div class="label">Re-Checks &amp; Brokers</div><div class="val" id="k-wd">0</div></div>
+  </section>
+
+  <section id="tab-attention" class="panel active"></section>
+  <section id="tab-forms" class="panel"></section>
+  <section id="tab-requests" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <div class="btn-row" style="margin:0">
+          <input id="req-q" placeholder="Search broker or ref..." oninput="loadRequests(1)">
+          <select id="req-state" onchange="loadRequests(1)">
+            <option value="">All states</option>
+            <option value="draft">Draft</option>
+            <option value="sent">Sent</option>
+            <option value="acknowledged">Acknowledged</option>
+            <option value="answered">Answered</option>
+            <option value="form">Form</option>
+            <option value="done">Done</option>
+            <option value="no_record">No Record</option>
+            <option value="refused">Refused</option>
+            <option value="id_wall">ID Wall</option>
+            <option value="bounced">Bounced</option>
+          </select>
+        </div>
+        <div id="req-meta" class="mono"></div>
+      </div>
+      <table><thead><tr><th>Ref</th><th>Broker</th><th>State</th><th>Sent</th><th>Their #</th><th>Cycle</th></tr></thead><tbody id="req-body"></tbody></table>
+    </div>
+  </section>
+
+  <section id="tab-watchdog" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><div class="card-title">Watchdog Re-Appearance Monitor</div><span class="mono" id="wd-meta"></span></div>
+        <table><thead><tr><th>Broker</th><th>Status</th><th>Cycle</th><th>Next Check</th></tr></thead><tbody id="wd-body"></tbody></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title">Broker Controls</div></div>
+        <div class="field"><label>Search Brokers</label><input id="brk-q" placeholder="Filter by name..." oninput="loadBrokers()"></div>
+        <div class="btn-row" style="margin-bottom:1rem">
+          <button class="btn btn-sm" id="biz-btn" onclick="toggleBusiness()">Work-Contact Sellers: Off</button>
+        </div>
+        <div class="grid-2" style="margin-bottom:1rem">
+          <input id="add-name" placeholder="Broker name">
+          <input id="add-email" placeholder="Privacy email">
+        </div>
+        <div class="btn-row" style="margin-bottom:1rem">
+          <input id="add-url" placeholder="Website (optional)" style="flex:1">
+          <button class="btn btn-primary btn-sm" onclick="addBroker()">Add Broker</button>
+        </div>
+        <div id="brk-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><div class="card-title">Your Identity (Minimum Data)</div></div>
+        <div class="field"><label>Full Legal Name</label><input id="p-name"></div>
+        <div class="field"><label>Primary Email</label><input id="p-email"></div>
+        <div class="field"><label>Other Known Emails (comma-separated)</label><input id="p-email2"></div>
+        <div class="field"><label>Legal Jurisdiction</label><select id="p-place"></select></div>
+        <div class="grid-2">
+          <div class="field"><label>City</label><input id="p-city"></div>
+          <div class="field"><label>State / Region</label><input id="p-region"></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Country</label><input id="p-country"></div>
+          <div class="field"><label>Catch-All Alias Domain</label><input id="p-alias"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:.5rem;margin-bottom:1rem;font-size:.85rem"><input type="checkbox" id="p-reply-only"> Primary email is reply-only (new alias)</label>
+        <button class="btn btn-primary" onclick="saveProfile()">Save Profile</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title">Automation &amp; Transport</div></div>
+        <div class="grid-2">
+          <div class="field"><label>Mail Transport</label>
+            <select id="c-transport"><option value="sandbox">Sandbox (Earth Staging)</option><option value="sendmail">Sendmail (Production)</option><option value="smtp">SMTP (App Password)</option></select>
+          </div>
+          <div class="field"><label>MAPS User (Auto-Whitelist)</label><input id="c-maps" placeholder="andrew"></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Batch Limit</label><input id="c-limit" type="number" min="1" max="500"></div>
+          <div class="field"><label>Cycle Interval (sec)</label><input id="c-interval" type="number" min="60" max="86400"></div>
+        </div>
+        <div class="field"><label>Watchdog Re-Check Cadence (days)</label><input id="c-wd" type="number" min="7" max="730"></div>
+        <div class="field" style="gap:.45rem">
+          <label><input type="checkbox" id="c-auto-send"> Auto-send queued letters &amp; replies</label>
+          <label><input type="checkbox" id="c-auto-inbox"> Auto-poll IMAP inbox each cycle</label>
+          <label><input type="checkbox" id="c-auto-forms"> Auto-inspect pending web forms (checkform)</label>
+          <label><input type="checkbox" id="c-auto-noid"> Auto-convert ID-wall forms to email (noid)</label>
+          <label><input type="checkbox" id="c-auto-links"> Auto-verify safe same-domain confirmation links</label>
+        </div>
+        <button class="btn btn-primary" onclick="saveConfig()">Save Automation Settings</button>
+        <hr style="border:none;border-top:1px solid var(--border-glass);margin:1.25rem 0">
+        <div class="field"><label>In-Memory SMTP/IMAP App Password (never saved to disk)</label>
+          <div class="btn-row"><input id="cred-pass" type="password" placeholder="Enter app password..." style="flex:1"><button class="btn" onclick="saveCreds()">Set Password</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modal-body"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API = window.location.pathname.startsWith('/fdb') ? '/fdb/api' : '/api';
+const KINDS = ['done','no_record','use_form','click_link','wants_id','wants_details','refused','received','bounced','moved'];
+let openRequests = [];
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3200);
+}
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, { headers: {'Content-Type':'application/json'}, ...opts });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+const THEME_ICONS = { light: '☀️', dark: '🌙', system: '💻' };
+function applyTheme(choice) {
+  const resolved = choice === 'system'
+    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+    : choice;
+  document.documentElement.setAttribute('data-theme', resolved);
+  const icon = document.getElementById('themeIcon');
+  if (icon) icon.textContent = THEME_ICONS[choice] || '💻';
+  document.querySelectorAll('.theme-menu-item').forEach(el => {
+    el.classList.toggle('active', el.getAttribute('data-theme-val') === choice);
+  });
+}
+function selectThemeMode(choice) {
+  localStorage.setItem('fdb_theme', choice);
+  applyTheme(choice);
+  document.getElementById('themeMenu')?.classList.remove('active');
+}
+function closeMenus() {
+  document.getElementById('themeMenu')?.classList.remove('active');
+  document.getElementById('appMenu')?.classList.remove('active');
+  document.getElementById('actionsMenu')?.classList.remove('active');
+}
+document.getElementById('btnActions')?.addEventListener('click', e => {
+  e.stopPropagation();
+  const open = document.getElementById('actionsMenu')?.classList.contains('active');
+  closeMenus();
+  if (!open) document.getElementById('actionsMenu')?.classList.add('active');
+});
+document.getElementById('btnAppSwitcher')?.addEventListener('click', e => {
+  e.stopPropagation();
+  const open = document.getElementById('appMenu')?.classList.contains('active');
+  closeMenus();
+  if (!open) document.getElementById('appMenu')?.classList.add('active');
+});
+document.getElementById('btnThemeToggle')?.addEventListener('click', e => {
+  e.stopPropagation();
+  const open = document.getElementById('themeMenu')?.classList.contains('active');
+  closeMenus();
+  if (!open) document.getElementById('themeMenu')?.classList.add('active');
+});
+document.addEventListener('click', closeMenus);
+(function initTheme() {
+  const saved = localStorage.getItem('fdb_theme') || 'system';
+  applyTheme(saved);
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+      if ((localStorage.getItem('fdb_theme') || 'system') === 'system') applyTheme('system');
+    });
+  }
+})();
+
+function openRequestsFiltered(stateVal, cardId = '') {
+  const sel = document.getElementById('req-state');
+  if (sel) sel.value = stateVal || '';
+  switchTab('requests', cardId);
+}
+function switchTab(name, cardId = '') {
+  document.querySelectorAll('.kpi').forEach(k => k.classList.toggle('active-card', k.id === cardId));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  if (name === 'attention') loadAttention();
+  if (name === 'forms') loadForms();
+  if (name === 'requests') loadRequests(1);
+  if (name === 'watchdog') { loadWatchdog(); loadBrokers(); }
+  if (name === 'settings') loadSettings();
+}
+
+let isDaemonPaused = false;
+async function refreshAll() {
+  try {
+    const data = await api('/status');
+    const st = data.status || {}, bs = st.by_state || {}, c = data.counts || {}, d = data.daemon || {};
+    document.getElementById('subtitle').textContent = (st.you || 'Unconfigured') + ' • ' + (st.brokers_known || 0) + ' brokers • ' + (data.config?.transport || 'sandbox').toUpperCase();
+    document.getElementById('k-att').textContent = c.attention || 0;
+    document.getElementById('k-forms').textContent = c.forms || 0;
+    document.getElementById('k-unsent').textContent = c.unsent || 0;
+    document.getElementById('k-wd').textContent = (c.watchdog_due || 0) + (c.repeat_offenders ? ' (' + c.repeat_offenders + ' repeat)' : '');
+    const sent = (bs['sent, waiting']||0) + (bs['they said "received"']||0) + (bs['you answered their excuse']||0);
+    const done = (bs['they say deleted']||0) + (bs['they hold nothing']||0);
+    document.getElementById('k-sent').textContent = sent;
+    document.getElementById('k-done').textContent = done;
+    isDaemonPaused = !!d.paused;
+    const dot = document.getElementById('daemon-dot');
+    dot.classList.toggle('paused', isDaemonPaused);
+    document.getElementById('daemon-label').textContent = d.running_now ? 'Running...' : (isDaemonPaused ? 'Paused' : 'Active');
+    const pIcon = document.getElementById('pause-icon');
+    const pLbl = document.getElementById('pause-label');
+    if (pIcon) pIcon.textContent = isDaemonPaused ? '▶️' : '⏸️';
+    if (pLbl) pLbl.textContent = isDaemonPaused ? 'Resume Daemon' : 'Pause Daemon';
+  } catch (e) { toast(e.message); }
+}
+
+async function loadAttention() {
+  const el = document.getElementById('tab-attention');
+  const [att, reqs] = await Promise.all([api('/attention'), api('/requests?size=200')]);
+  openRequests = reqs.rows || [];
+  if (!att.open.length) {
+    el.innerHTML = '<div class="card"><div class="card-title">All Clear</div><p style="color:var(--text-muted);margin-top:.35rem">No items require human intervention right now.</p></div>';
+    return;
+  }
+  el.innerHTML = att.open.map(item => {
+    let controls = '';
+    if (item.kind === 'unclear') {
+      const ai = item.ai_suggestion ? `<div class="mono" style="color:var(--info);margin:.3rem 0">AI Suggestion: <b>${esc(item.ai_suggestion.kind)}</b> (${Math.round((item.ai_suggestion.confidence||0)*100)}%) — ${esc(item.ai_suggestion.reason||'')}</div>` : '';
+      controls = ai + `<div class="btn-row"><input id="teach-${esc(item.id)}" placeholder="Optional 2-8 word teach phrase..." style="flex:1;min-width:220px" value="${esc(item.ai_suggestion?.phrase||'')}"></div>` +
+        `<div class="btn-row">${KINDS.map(k => `<button class="btn btn-sm ${item.ai_suggestion?.kind===k?'btn-primary':''}" onclick="resolveUnclear('${esc(item.id)}','${k}')">${esc(k)}</button>`).join('')}` +
+        `<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+    } else if (item.kind === 'click_link') {
+      const links = (item.links || []).map(l => `<div class="btn-row"><span class="status-pill ${l.safe_same_domain?'st-done':'st-refused'}">${l.safe_same_domain?'Safe Same Domain':'External Domain'}</span><span class="mono" style="word-break:break-all">${esc(l.url)}</span>` +
+        (l.safe_same_domain ? `<button class="btn btn-sm btn-ok" onclick="verifyLink('${esc(item.id)}','${esc(l.url)}')">Verify Link</button>` : `<a class="btn btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">Open Manually</a>`) + `</div>`).join('');
+      controls = links + `<div class="btn-row"><button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+    } else if (item.kind === 'unmatched_email') {
+      const opts = openRequests.map(r => `<option value="${esc(r.ref)}" ${r.ref===item.ref?'selected':''}>${esc(r.ref)} — ${esc(r.broker)}</option>`).join('');
+      controls = `<div class="mono" style="color:var(--warn)">From: ${esc(item.sender)} | Reason: ${esc(item.reason)}</div>` +
+        `<div class="btn-row"><select id="att-ref-${esc(item.id)}" style="flex:1"><option value="">Select request...</option>${opts}</select>` +
+        `<button class="btn btn-sm btn-primary" onclick="attachEmail('${esc(item.id)}')">Attach &amp; Read</button>` +
+        `<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+    } else if (item.kind === 'moved_untrusted') {
+      const btns = (item.candidates || []).map(em => `<button class="btn btn-sm btn-primary" onclick="acceptMoved('${esc(item.id)}','${esc(em)}')">Use ${esc(em)}</button>`).join('');
+      controls = `<div class="btn-row">${btns}<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+    } else if (item.kind === 'complaint') {
+      controls = `<div style="margin:.4rem 0"><b>Regulator:</b> ${esc(item.regulator)}<br><b>Why:</b> ${esc(item.why)}<br><small style="color:var(--text-muted)">${esc(item.how)}</small></div>` +
+        `<div class="btn-row"><button class="btn btn-sm btn-ok" onclick="resolveComplaint('${esc(item.id)}')">Mark Filed</button><button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+    }
+    return `<div class="card"><div class="card-head"><div class="card-title">${esc(item.broker || 'Unknown Broker')} <span class="status-pill st-refused">${esc(item.kind)}</span></div><span class="mono">${esc(item.ref||'')}</span></div>` +
+      (item.text ? `<div class="snippet">${esc(item.text)}</div>` : '') + controls + `</div>`;
+  }).join('');
+}
+
+async function resolveUnclear(id, kind) {
+  const phrase = document.getElementById('teach-' + id)?.value || '';
+  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'resolve', classify_as: kind, teach_phrase: phrase }) });
+  toast('Classified as ' + kind); refreshAll(); loadAttention();
+}
+async function verifyLink(id, url) {
+  const res = await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'verify', url }) });
+  toast(res.result?.ok ? 'Link verified (' + res.result.status + ')' : ('Failed: ' + (res.result?.error || res.result?.status)));
+  refreshAll(); loadAttention();
+}
+async function attachEmail(id) {
+  const ref = document.getElementById('att-ref-' + id)?.value || '';
+  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'attach', ref }) });
+  toast('Attached to ' + ref); refreshAll(); loadAttention();
+}
+async function acceptMoved(id, email) {
+  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'accept', email }) });
+  toast('Updated broker email to ' + email); refreshAll(); loadAttention();
+}
+async function resolveComplaint(id) {
+  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'filed' }) });
+  toast('Complaint marked filed'); refreshAll(); loadAttention();
+}
+async function dismissAtt(id) {
+  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'dismiss' }) });
+  toast('Dismissed'); refreshAll(); loadAttention();
+}
+
+async function loadForms() {
+  const el = document.getElementById('tab-forms');
+  const data = await api('/forms');
+  if (!data.forms.length) {
+    el.innerHTML = '<div class="card"><div class="card-title">No Forms Waiting</div></div>';
+    return;
+  }
+  el.innerHTML = data.forms.map(f => {
+    const fc = f.form_check ? `<div class="mono" style="margin:.4rem 0;color:var(--info)">${esc(f.form_check.meaning)}</div>` : (f.form_check_error ? `<div class="mono" style="color:var(--warn)">${esc(f.form_check_error)}</div>` : '');
+    const checkBtn = f.form_check ? '' : `<button class="btn btn-sm" onclick="formAction('${esc(f.ref)}','check')">Check Form</button>`;
+    return `<div class="card"><div class="card-head"><div class="card-title"><a href="${esc(f.form_url)}" data-open-url="${esc(f.form_url)}" style="color:inherit;text-decoration:underline;text-decoration-color:var(--border-glow);text-underline-offset:3px;" title="Open ${esc(f.form_url)}">${esc(f.broker)}</a> <span class="mono">${esc(f.ref)}</span></div>` +
+      `<div class="btn-row" style="margin:0">${checkBtn}` +
+      `<button class="btn btn-sm btn-ok" onclick="formAction('${esc(f.ref)}','sent')">Mark Submitted</button>` +
+      `<button class="btn btn-sm btn-warn" onclick="formAction('${esc(f.ref)}','refuse_info')" title="Refuse ID or extra PII demand and fight via email or regulator">Refuse ID / Extra Info</button>` +
+      `<button class="btn btn-sm" onclick="formAction('${esc(f.ref)}','skip')">Skip</button></div></div>${fc}` +
+      `<div class="btn-row"><button class="btn btn-sm" data-copy="${esc(f.enter.name)}">Copy Name</button>` +
+      (f.enter.emails||[]).map(em => `<button class="btn btn-sm" data-copy="${esc(em)}">Copy ${esc(em)}</button>`).join('') +
+      `<button class="btn btn-sm" data-copy="${esc(f.body)}">Copy Letter</button></div></div>`;
+  }).join('');
+}
+function openFormWindow(url) {
+  window.open(url, 'fdb_form_win', 'width=980,height=820,resizable=yes,scrollbars=yes');
+}
+document.addEventListener('click', e => {
+  const openBtn = e.target.closest('[data-open-url]');
+  if (openBtn) { e.preventDefault(); openFormWindow(openBtn.getAttribute('data-open-url') || ''); return; }
+  const btn = e.target.closest('[data-copy]');
+  if (btn) copyText(btn.getAttribute('data-copy') || '');
+});
+function copyText(txt) {
+  function fallback() {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    toast(ok ? 'Copied to clipboard' : 'Copy blocked — select text manually');
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast('Copied to clipboard'), fallback);
+  } else {
+    fallback();
+  }
+}
+async function formAction(ref, action) {
+  try {
+    if (action === 'check') toast('Checking form...');
+    const res = await api('/forms/action', { method:'POST', body: JSON.stringify({ ref, action }) });
+    toast((action === 'check' || action === 'refuse_info') && res.meaning ? res.meaning : ('Form action: ' + action));
+    refreshAll(); loadForms();
+  } catch (e) {
+    toast('Form check failed: ' + e.message);
+    loadForms();
+  }
+}
+
+async function loadRequests(page = 1) {
+  const q = encodeURIComponent(document.getElementById('req-q').value || '');
+  const st = encodeURIComponent(document.getElementById('req-state').value || '');
+  const data = await api(`/requests?q=${q}&state=${st}&page=${page}&size=50`);
+  document.getElementById('req-meta').textContent = `${data.total} requests (page ${data.page}/${data.pages})`;
+  document.getElementById('req-body').innerHTML = data.rows.map(r => `<tr onclick="openReq('${esc(r.ref)}')">` +
+    `<td class="mono">${esc(r.ref)}</td><td>${esc(r.broker)} ${r.repeat_offender?'<span class="badge">REPEAT</span>':''}</td>` +
+    `<td><span class="status-pill st-${esc(r.state)}">${esc(r.state_label)}</span></td>` +
+    `<td class="mono">${esc(r.sent_day||'—')}</td><td class="mono">${esc(r.their_ref||'—')}</td><td class="mono">#${r.cycle}</td></tr>`).join('');
+}
+async function openReq(ref) {
+  const d = await api('/requests/' + ref);
+  const r = d.request;
+  document.getElementById('modal-body').innerHTML = `<div class="card-head"><div class="card-title">${esc(d.broker?.name || r.broker)} <span class="mono">${esc(r.ref)}</span></div>` +
+    `<button class="btn btn-sm" onclick="closeModal()">Close</button></div>` +
+    `<div class="btn-row" style="margin-bottom:1rem"><input id="their-ref-inp" value="${esc(r.their_ref||'')}" placeholder="Broker's reference #"><button class="btn btn-sm btn-primary" onclick="saveTheirRef('${esc(r.ref)}')">Save Their #</button></div>` +
+    `<div class="card-title" style="font-size:.92rem">Timeline</div><div class="snippet">${esc((r.log||[]).join('\n'))}</div>` +
+    `<div class="card-title" style="font-size:.92rem">Letter (${esc(r.subject)})</div><div class="snippet">${esc(r.body)}</div>`;
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+async function saveTheirRef(ref) {
+  const v = document.getElementById('their-ref-inp').value;
+  await api('/requests/' + ref + '/theirs', { method:'POST', body: JSON.stringify({ their_ref: v }) });
+  toast('Saved broker reference'); closeModal(); loadRequests(1);
+}
+
+async function loadWatchdog() {
+  const wd = await api('/watchdog');
+  document.getElementById('wd-meta').textContent = `Cadence: ${wd.cadence_days}d • Due: ${wd.due_now} • Repeat: ${wd.repeat_offenders.length}`;
+  document.getElementById('wd-body').innerHTML = wd.monitored.slice(0, 100).map(m => `<tr><td>${esc(m.broker)} ${m.repeat_offender?'<span class="badge">REPEAT</span>':''}</td>` +
+    `<td><span class="status-pill st-${esc(m.state)}">${esc(m.state)}</span></td><td class="mono">#${m.cycle}</td>` +
+    `<td class="mono">${m.due ? '<b style="color:var(--primary)">DUE NOW</b>' : m.days_remaining + 'd'}</td></tr>`).join('') || '<tr><td colspan="4">No completed brokers monitored yet.</td></tr>';
+}
+
+let bizOn = false;
+async function loadBrokers() {
+  const q = encodeURIComponent(document.getElementById('brk-q').value || '');
+  const d = await api('/brokers?q=' + q);
+  bizOn = !!d.business;
+  document.getElementById('biz-btn').textContent = 'Work-Contact Sellers: ' + (bizOn ? 'On' : 'Off');
+  document.getElementById('brk-list').innerHTML = (d.brokers || []).slice(0, 25).map(b => `<div style="display:flex;justify-content:space-between;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--border-glass)">` +
+    `<div><b>${esc(b.name)}</b> <small class="mono">${esc(b.email||'form-only')}</small></div>` +
+    `<button class="btn btn-sm" onclick="skipBroker(${JSON.stringify(b.name)}, ${b.status==='skipped'})">${b.status==='skipped'?'Unskip':'Skip'}</button></div>`).join('');
+}
+async function toggleBusiness() {
+  await api('/brokers/action', { method:'POST', body: JSON.stringify({ action:'business', on: !bizOn }) });
+  toast('Updated work-contact sellers setting'); loadBrokers();
+}
+async function skipBroker(name, undo) {
+  await api('/brokers/action', { method:'POST', body: JSON.stringify({ action: undo ? 'unskip' : 'skip', text: name }) });
+  toast((undo ? 'Unskipped ' : 'Skipped ') + name); loadBrokers();
+}
+async function addBroker() {
+  await api('/brokers/action', { method:'POST', body: JSON.stringify({ action:'add', name: document.getElementById('add-name').value, email: document.getElementById('add-email').value, website: document.getElementById('add-url').value }) });
+  toast('Broker added'); loadBrokers();
+}
+
+async function loadSettings() {
+  const [st, prof] = await Promise.all([api('/status'), api('/profile')]);
+  const p = prof.profile || {}, c = st.config || {};
+  const sel = document.getElementById('p-place');
+  sel.innerHTML = Object.entries(prof.places || {}).map(([k, v]) => `<option value="${esc(k)}" ${p.place===k?'selected':''}>${esc(v)}</option>`).join('');
+  document.getElementById('p-name').value = p.name || '';
+  document.getElementById('p-email').value = p.email || '';
+  document.getElementById('p-email2').value = p.email2 || '';
+  document.getElementById('p-city').value = p.city || '';
+  document.getElementById('p-region').value = p.region || '';
+  document.getElementById('p-country').value = p.country || '';
+  document.getElementById('p-alias').value = p.alias_domain || '';
+  document.getElementById('p-reply-only').checked = !!p.reply_only;
+  document.getElementById('c-transport').value = c.transport || 'smtp';
+  document.getElementById('c-maps').value = c.maps_user || '';
+  document.getElementById('c-limit').value = c.limit || 20;
+  document.getElementById('c-interval').value = c.interval || 3600;
+  document.getElementById('c-wd').value = c.watchdog_days || 180;
+  document.getElementById('c-auto-send').checked = !!c.auto_send;
+  document.getElementById('c-auto-inbox').checked = !!c.auto_inbox;
+  document.getElementById('c-auto-forms').checked = !!c.auto_check_forms;
+  document.getElementById('c-auto-noid').checked = !!c.auto_noid;
+  document.getElementById('c-auto-links').checked = !!c.auto_verify_links;
+}
+async function saveProfile() {
+  await api('/profile', { method:'POST', body: JSON.stringify({
+    name: document.getElementById('p-name').value, email: document.getElementById('p-email').value,
+    email2: document.getElementById('p-email2').value, place: document.getElementById('p-place').value,
+    city: document.getElementById('p-city').value, region: document.getElementById('p-region').value,
+    country: document.getElementById('p-country').value, alias_domain: document.getElementById('p-alias').value,
+    reply_only: document.getElementById('p-reply-only').checked,
+  }) });
+  toast('Profile saved'); refreshAll();
+}
+async function saveConfig() {
+  await api('/daemon', { method:'POST', body: JSON.stringify({
+    action: 'config',
+    transport: document.getElementById('c-transport').value,
+    maps_user: document.getElementById('c-maps').value,
+    limit: Number(document.getElementById('c-limit').value),
+    interval: Number(document.getElementById('c-interval').value),
+    watchdog_days: Number(document.getElementById('c-wd').value),
+    auto_send: document.getElementById('c-auto-send').checked,
+    auto_inbox: document.getElementById('c-auto-inbox').checked,
+    auto_check_forms: document.getElementById('c-auto-forms').checked,
+    auto_noid: document.getElementById('c-auto-noid').checked,
+    auto_verify_links: document.getElementById('c-auto-links').checked,
+  }) });
+  toast('Automation settings saved'); refreshAll();
+}
+async function saveCreds() {
+  await api('/credentials', { method:'POST', body: JSON.stringify({ password: document.getElementById('cred-pass').value }) });
+  document.getElementById('cred-pass').value = '';
+  toast('App password stored in memory'); refreshAll();
+}
+
+async function runCycle() {
+  try {
+    toast('Running automation cycle...');
+    const res = await api('/daemon', { method:'POST', body: JSON.stringify({ action:'run' }) });
+    if (res.summary?.error) throw new Error(res.summary.error);
+    toast('Cycle complete: ' + (res.summary?.letters_written || 0) + ' letters written, ' + (res.summary?.forms_waiting || 0) + ' forms waiting');
+    refreshAll(); loadAttention();
+  } catch (e) { toast('Cycle failed: ' + e.message); }
+}
+async function sendQueued() {
+  try {
+    const res = await api('/send', { method:'POST', body: JSON.stringify({}) });
+    toast('Sent: ' + (res.sent?.length || 0)); refreshAll();
+  } catch (e) { toast(e.message); }
+}
+async function checkInbox() {
+  try {
+    const res = await api('/inbox', { method:'POST', body: JSON.stringify({}) });
+    toast('Inbox checked: ' + (res.new_replies || 0) + ' new replies'); refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
+}
+async function togglePause() {
+  try {
+    await api('/daemon', { method:'POST', body: JSON.stringify({ action: isDaemonPaused ? 'resume' : 'pause' }) });
+    refreshAll();
+  } catch (e) { toast(e.message); }
+}
+
+refreshAll();
+loadAttention();
+setInterval(refreshAll, 15000);
+</script>
+</body>
+</html>

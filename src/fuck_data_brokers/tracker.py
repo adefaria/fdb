@@ -3,16 +3,32 @@
 import os
 import smtplib
 
-from . import addresses, clock, errors, formcheck, inbound, laws, outbound, pages, person, records, replies, roster, storage, templates
+from . import addresses, attention, clock, errors, formcheck, inbound, laws, outbound, pages, person, records, replies, roster, storage, templates
+
+
+def watchdog_days(state):
+    """Configured re-check interval in days for completed brokers (default AGAIN_DAYS)."""
+    raw = (state.get('config') or {}).get('watchdog_days', AGAIN_DAYS)
+    try:
+        return max(7, min(730, int(raw)))
+    except (TypeError, ValueError):
+        return AGAIN_DAYS
 
 
 def prepare(state, limit=20, match='', forms=False, everything=False):
     """Write first letters for brokers that have an email address and no request yet. `match` keeps it to
     brokers whose name contains that text. With `forms`, it is the brokers with no email address instead."""
     profile, law = person.need_profile(state), person.law_of(state)
-    # A broker that said "done" or "nothing here" is asked again after AGAIN_DAYS: they buy the same data again. No law sets the number.
-    asked = {r['broker'] for r in state['requests'].values() if forms or r['state'] not in ('done', 'no_record') or r['sent_at'] > clock.now() - AGAIN_DAYS * clock.DAY}
+    # A broker that said "done" or "nothing here" is asked again after watchdog_days: they buy the same data again.
+    cadence = watchdog_days(state)
+    asked = {r['broker'] for r in state['requests'].values() if forms or r['state'] not in ('done', 'no_record') or r['sent_at'] > clock.now() - cadence * clock.DAY}
     asked |= {state['brokers'][key].get('same_as') for key in asked if key in state['brokers']} - {None}  # a letter to one copy of a company asks the company
+    prior_by_broker = {}
+    for r in state['requests'].values():
+        if r['state'] in ('done', 'no_record'):
+            prev = prior_by_broker.get(r['broker'])
+            if not prev or r.get('sent_at', 0) > prev.get('sent_at', 0):
+                prior_by_broker[r['broker']] = r
     skipped, want, made = set(state.get('skip', [])), str(match or '').strip().lower(), []
     for key, broker in sorted(state['brokers'].items(), key=lambda item: item[1]['name'].lower()):
         if len(made) >= limit:
@@ -22,9 +38,13 @@ def prepare(state, limit=20, match='', forms=False, everything=False):
         ref = records.new_ref()
         mine = person.for_broker(profile, broker)
         subject, body = write_letter(mine, broker, key, law, ref, forms, everything)
-        request = {'ref': ref, 'broker': key, 'law': law, 'state': 'draft', 'subject': subject, 'body': body, 'sent_at': 0, 'due_at': 0, 'answers': []}
+        prior = prior_by_broker.get(key)
+        cycle = (prior.get('cycle', 1) + 1) if prior else 1
+        request = {'ref': ref, 'broker': key, 'law': law, 'state': 'draft', 'subject': subject, 'body': body, 'sent_at': 0, 'due_at': 0, 'answers': [], 'cycle': cycle}
+        if prior:
+            request['prior_ref'] = prior['ref']
         request.update({'via': 'form'} if forms else {'draft': outbound.write_draft(mine, broker['email'], subject, body, ref, 'request')})
-        records.log(request, 'Form sheet written.' if forms else 'Letter written.')
+        records.log(request, ('Watchdog re-check #' + str(cycle) + ' (prior ' + prior['ref'] + '). ' if prior else '') + ('Form sheet written.' if forms else 'Letter written.'))
         state['requests'][ref] = request
         made.append(request)
     return made
@@ -134,11 +154,14 @@ def held(state):
     return {item['ref']: item['broker'] for item in records.unsent(state) if state['brokers'][state['requests'][item['ref']]['broker']].get('unseen')}
 
 
-def send_all(state, limit=20, password=None):
+def send_all(state, limit=20, password=None, transport=None, maps_user=''):
     """Send what is waiting: follow-ups first, then first letters, up to the limit. Each one is recorded the moment
     the mail server accepts it and the record is saved, so stopping half way never sends anything twice.
     An address the server refuses is a bounce, as if they had written back, and never holds up the rest."""
     profile = person.need_profile(state)
+    cfg = state.get('config') or {}
+    transport = transport or os.environ.get('FDB_TRANSPORT') or cfg.get('transport') or 'smtp'
+    maps_user = maps_user or cfg.get('maps_user', '')
     items, done = [i for i in records.unsent(state) if i['ref'] not in held(state)], []
     items = [i for i in items if i['label'] != 'request'] + [i for i in items if i['label'] == 'request'][:max(0, limit)]  # a negative limit would slice from the end
     items = [dict(i, sender=person.for_broker(profile, state['brokers'][state['requests'][i['ref']]['broker']])['email']) for i in items]
@@ -162,7 +185,10 @@ def send_all(state, limit=20, password=None):
         storage.save(state)
 
     try:
-        outbound.smtp_send(profile, items, password, accepted)
+        if transport == 'smtp' and not maps_user:
+            outbound.smtp_send(profile, items, password, accepted)
+        else:
+            outbound.deliver(profile, items, transport=transport, password=password, sent=accepted, maps_user=maps_user)
     except (OSError, smtplib.SMTPException) as problem:
         if done:
             raise errors.Oops(str(len(done)) + ' sent and recorded, then it stopped: ' + outbound.explain(problem) + ' Run "send" again for the rest; nothing will be sent twice.')
@@ -207,6 +233,34 @@ def form_demands_id(state, ref):
     return result
 
 
+def form_refuses_extra(state, ref):
+    """Their form demands ID or extra personal details (phone, DOB, street address) we will not hand over."""
+    request = state['requests'].get(str(ref or '').strip())
+    if not request:
+        raise errors.Oops('No request with reference ' + str(ref) + '.')
+    needs = set((request.get('form_check') or {}).get('needs') or ())
+    if not needs or 'identity document' in needs or 'photo of you' in needs:
+        return form_demands_id(state, ref)
+    profile = person.need_profile(state)
+    broker = state['brokers'][request['broker']]
+    profile = person.for_broker(profile, broker)
+    records.log(request, 'Their form demands extra personal details (' + ', '.join(sorted(needs)) + ').')
+    if request['sent_at'] and broker.get('email'):
+        return replies.read_reply(state, request['ref'], 'Please provide additional details: ' + ', '.join(sorted(needs)) + '.')
+    if broker.get('email'):
+        subject, body = templates.first_letter(profile, broker, request['law'], request['ref'])
+        extra_note = 'Your web form requires additional personal details (' + ', '.join(sorted(needs)) + ') which I do not agree to provide. Please act on this written request using the details already provided.'
+        body = body.replace('\n\nReference ' + request['ref'] + '.', '\n\n' + extra_note + '\n\nReference ' + request['ref'] + '.')
+        request.pop('via', None)
+        request.update(state='draft', subject=subject, body=body, draft=outbound.write_draft(profile, broker['email'], subject, body, request['ref'], 'request'))
+        return {'ref': request['ref'], 'broker': broker['name'], 'kind': 'wants_details', 'answer': None,
+                'meaning': 'Refused extra PII demand. Request switched to email and placed in Unsent Drafts.'}
+    request['state'] = 'id_wall'
+    regulator, how = laws.REGULATOR[request['law']]
+    return {'ref': request['ref'], 'broker': broker['name'], 'kind': 'wants_details', 'answer': None,
+            'meaning': 'This broker publishes no email and its form demands extra personal details. ' + (('Complain to ' + regulator + '. ' + how) if regulator else how)}
+
+
 SILENCE_DAYS, AGAIN_DAYS = 14, 180
 
 
@@ -240,12 +294,13 @@ def chase(state):
     return out
 
 
-def routine(state, limit=20, send=False, read=False):
+def routine(state, limit=20, send=False, read=False, password=None, transport=None, auto_check_forms=False, auto_verify_links=False, auto_noid=True):
     """Everything that needs no decision from you, in one go: refresh the broker list, write the next letters,
     write reminders for brokers that are late, rebuild your pages, and send if you asked for that. Safe to run
     as often as you like and built to be put on a schedule; it never writes to the same broker twice."""
     person.need_profile(state)
-    done = {'new_brokers': 0, 'letters_written': 0, 'forms_waiting': 0, 'reminders_written': 0, 'complaints_ready': 0, 'sent': [], 'notes': []}
+    done = {'new_brokers': 0, 'letters_written': 0, 'forms_waiting': 0, 'reminders_written': 0, 'complaints_ready': 0,
+            'forms_checked': 0, 'noid_converted': 0, 'links_verified': 0, 'sent': [], 'notes': []}
     try:
         done['new_brokers'] = roster.load_brokers(state)['new']
     except Exception as problem:  # the list you already have is still good
@@ -255,22 +310,69 @@ def routine(state, limit=20, send=False, read=False):
     if read:
         try:
             missing = []
-            done['notes'].append(str(len(inbound.inbox(state, missing=missing))) + ' new replies read from your mailbox.')
+            done['notes'].append(str(len(inbound.inbox(state, password=password, missing=missing))) + ' new replies read from your mailbox.')
             if missing:
                 done['notes'].append(inbound.MISSING_FOLDERS + ', '.join(missing))
         except Exception as problem:  # whatever went wrong there, the rest of the run still happens
             done['notes'].append('Your mailbox was not read: ' + (str(problem) or type(problem).__name__)[:200])
+    if auto_check_forms:
+        fc = attention.auto_check_forms(state, limit=min(max(limit, 1), 10), auto_noid=auto_noid)
+        done['forms_checked'] = len(fc['checked'])
+        done['noid_converted'] = len(fc['converted_noid'])
+    if auto_verify_links:
+        done['links_verified'] = len(attention.auto_verify_safe_links(state))
     chased = chase(state)
+    attention.sync_complaints(state, chased['complaints'])
     done['forms_waiting'] = sum(1 for r in state['requests'].values() if records.form_waiting(r))
     done['reminders_written'], done['complaints_ready'] = len(chased['reminders']), len(chased['complaints'])
     done['waiting_to_send'], done['send_page'], done['forms_page'] = len(records.unsent(state)), pages.write_send_page(state), pages.write_forms_page(state)
+    cfg = state.get('config') or {}
+    active_transport = transport or os.environ.get('FDB_TRANSPORT') or cfg.get('transport') or 'smtp'
     if send:
-        if not os.environ.get('FDB_SMTP_PASS'):
+        if active_transport == 'smtp' and not (password or os.environ.get('FDB_SMTP_PASS')):
             done['notes'].append('Nothing was sent: set FDB_SMTP_PASS to your app password to send on a schedule, or open the send page.')
         else:
-            done['sent'] = send_all(state, max(limit, 20))  # letters already waiting go out whatever today's limit for new ones
+            done['sent'] = send_all(state, max(limit, 20), password=password, transport=active_transport)  # letters already waiting go out whatever today's limit for new ones
             done['waiting_to_send'] = len(records.unsent(state))
     return done
+
+
+def watchdog_summary(state):
+    """Return Watchdog re-appearance monitoring status for completed brokers."""
+    cadence = watchdog_days(state)
+    now = clock.now()
+    latest = {}
+    for r in state.get('requests', {}).values():
+        if r.get('state') in ('done', 'no_record'):
+            prev = latest.get(r['broker'])
+            if not prev or r.get('sent_at', 0) > prev.get('sent_at', 0):
+                latest[r['broker']] = r
+    monitored = []
+    for key, r in latest.items():
+        broker = state.get('brokers', {}).get(key) or {}
+        next_at = (r.get('sent_at') or 0) + cadence * clock.DAY
+        days_rem = max(0, int((next_at - now + clock.DAY - 1) // clock.DAY)) if next_at > now else 0
+        monitored.append({
+            'ref': r['ref'],
+            'broker_key': key,
+            'broker': broker.get('name', key),
+            'state': r['state'],
+            'cycle': r.get('cycle', 1),
+            'verified_at': r.get('sent_at', 0),
+            'next_check_at': next_at,
+            'days_remaining': days_rem,
+            'due': next_at <= now,
+            'repeat_offender': bool(r.get('repeat_offender') or broker.get('repeat_offender')),
+        })
+    monitored.sort(key=lambda item: (not item['repeat_offender'], not item['due'], item['days_remaining'], item['broker'].lower()))
+    repeat = [b.get('name', k) for k, b in state.get('brokers', {}).items() if b.get('repeat_offender')]
+    return {
+        'cadence_days': cadence,
+        'monitored_count': len(monitored),
+        'due_now': sum(1 for m in monitored if m['due']),
+        'repeat_offenders': sorted(repeat),
+        'monitored': monitored,
+    }
 
 
 STATE_WORDS = {'id_wall': 'their only form demands ID', 'form': 'they want their form filled in', 'draft': 'letter written, not sent', 'sent': 'sent, waiting', 'acknowledged': 'they said "received"', 'answered': 'you answered their excuse',

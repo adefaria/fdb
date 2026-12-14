@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from . import commands, errors, mcp_server, menu, prompts, registry, replies, roster, storage, tracker
+from . import commands, errors, inbound, mcp_server, menu, prompts, registry, replies, roster, server, storage, tracker
 
 
 # Every command: its name, what it does, and what it takes.
@@ -33,6 +33,8 @@ COMMANDS = [
     ('update', 'which version this is, and how to get a newer one; it changes nothing itself', []),
     ('password', 'is a password of yours in a known leak? only 5 characters of its fingerprint leave your computer', []),
     ('status', 'where things stand', []), ('more', 'free official steps beyond brokers, for where you live', []), ('mcp', 'run as an MCP server for your AI', []),
+    ('serve', 'run the web dashboard and background automation daemon', [('--host', dict(default='127.0.0.1')), ('--port', dict(type=int, default=8420)), ('--interval', dict(type=int, default=3600)), ('--no-daemon', dict(action='store_true'))]),
+    ('ingest', 'ingest one raw email from stdin or file (for MAPS real-time interception)', [('--file', dict(default=''))]),
 ]
 
 
@@ -59,6 +61,8 @@ def run_cli(argv=None):
             pass
     if args.command in (None, 'mcp', 'update-list'):
         return menu.menu() if not args.command else mcp_server.mcp_serve() if args.command == 'mcp' else commands.do_update_list(args)
+    if args.command == 'serve':
+        return server.serve(host=args.host, port=args.port, interval=args.interval, enable_daemon=not args.no_daemon)
     if args.command == 'persona':  # takes the state only to read and to record: a session is minutes of browsing
         return commands.attempt(lambda: commands.do_persona(args.action, args.name, args.minutes, args.show))
     if args.command in ('update', 'password'):  # touch no state
@@ -83,5 +87,13 @@ def run_command(args):
         'sent': lambda: print('Marked as sent: ' + (', '.join(tracker.record_sent(state, args.refs)) or 'nothing')), 'reply': lambda: commands.do_reply(state, args.ref, args.file), 'auto': lambda: commands.do_auto(state, args.limit, args.send, args.inbox), 'inbox': lambda: commands.do_inbox(state),
         'teach': lambda: print('Learned. Rules you taught it: ' + str(replies.teach(state, args.kind, args.phrase)['rules_you_taught']) + '. Run "share" to give them to everyone.'),
         'share': lambda: print('\n'.join(replies.share(state)) or 'Nothing taught yet.'),
+        'ingest': lambda: _do_ingest(state, args.file),
     }
     return (commands.attempt(run[args.command]), storage.save(state))[0]
+
+
+def _do_ingest(state, file_path):
+    import json
+    from pathlib import Path
+    raw = Path(file_path).read_bytes() if file_path else sys.stdin.buffer.read()
+    print(json.dumps(inbound.ingest_raw(state, raw), ensure_ascii=False))

@@ -4,10 +4,13 @@ import email
 import email.utils
 import os
 import re
+import shlex
 import smtplib
 import ssl
+import subprocess
 import time
 from email.message import EmailMessage
+from pathlib import Path
 
 from . import addresses, errors, storage
 
@@ -58,9 +61,11 @@ def check_sign_in(profile):
                    'so this tool cannot send or read mail there. Use the send page instead; it needs nothing.')
 
 
-def make_email(profile, to, subject, body, cte=None):
+def make_email(profile, to, subject, body, cte=None, ref=''):
     message = EmailMessage()
     message['From'], message['To'], message['Subject'] = profile['email'], to, subject
+    if ref:
+        message['X-FDB-Ref'] = ref
     message.set_content(body, cte=cte)
     return message
 
@@ -68,7 +73,7 @@ def make_email(profile, to, subject, body, cte=None):
 def write_draft(profile, to, subject, body, ref, label):
     # A draft is written as plain text, with none of the quoted-printable "=" line breaks that some mail programs
     # misread, showing "eras=re" for "erasure" (issue 53). Mail the tool sends itself is still encoded for the wire.
-    storage.outbox(ref + '-' + label + '.eml').write_bytes(bytes(make_email(profile, to, subject, body, '8bit')))
+    storage.outbox(ref + '-' + label + '.eml').write_bytes(bytes(make_email(profile, to, subject, body, '8bit', ref=ref)))
     return str(storage.outbox(ref + '-' + label + '.eml'))
 
 
@@ -98,7 +103,7 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
         for number, item in enumerate(items):
             if number:
                 time.sleep(2)  # no need to look like the spammers we are writing to
-            message = make_email({**profile, 'email': item.get('sender') or profile['email']}, item['to'], item['subject'], item['body'])
+            message = make_email({**profile, 'email': item.get('sender') or profile['email']}, item['to'], item['subject'], item['body'], ref=item.get('ref', ''))
             if message['From'] != profile['email']:
                 message['Bcc'] = profile['email']  # sent from a per-broker address: your own copy, since SMTP mail is not filed in Sent
             # A mail app adds these to a draft; sent from here they are ours to add. Without them mail is spam or refused.
@@ -127,3 +132,77 @@ def explain(problem):
                 'and nothing after it was tried. A new account is often held to a few dozen an hour and a few hundred a day for its first week. '
                 'Wait an hour, or until tomorrow if it speaks of a day, before sending more.')
     return 'That did not work: ' + str(problem)
+
+
+MAPS_LIB = Path('/opt/clearscm/maps/lib')
+
+
+def maps_whitelist(target_email, broker_name='', ref='', maps_user='andrew', retention='60 days'):
+    """Best-effort auto-whitelist in MAPS with auto-aging retention so broker replies are not blocked permanently."""
+    if not target_email or not MAPS_LIB.exists():
+        return False
+    comment = ('FDB: ' + str(broker_name or target_email) + (' (' + ref + ')' if ref else ''))[:120]
+    script = (
+        'use MAPS; MAPS::SetContext($ARGV[0]); '
+        'my ($ok) = MAPS::OnWhitelist($ARGV[1], $ARGV[0]); '
+        'if (!$ok) { MAPS::Add2Whitelist(userid => $ARGV[0], sender => $ARGV[1], comment => $ARGV[2], retention => $ARGV[3]); }'
+    )
+    try:
+        res = subprocess.run(
+            ['perl', '-I' + str(MAPS_LIB), '-e', script, str(maps_user), str(target_email).lower(), comment, str(retention)],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def _prepare_wire_message(profile, item):
+    sender = item.get('sender') or profile['email']
+    message = make_email({**profile, 'email': sender}, item['to'], item['subject'], item['body'], ref=item.get('ref', ''))
+    if message['From'] != profile['email']:
+        message['Bcc'] = profile['email']
+    message['Date'] = email.utils.formatdate()
+    message['Message-ID'] = email.utils.make_msgid(domain=message['From'].rsplit('@', 1)[-1])
+    return message
+
+
+def sendmail_send(profile, items, sent=lambda item, bounced=False: None, mail_cmd=None):
+    """Send emails via local sendmail binary (for production deployment, e.g. /usr/sbin/sendmail -t)."""
+    cmd_str = mail_cmd or os.environ.get('FDB_MAIL_CMD') or '/usr/sbin/sendmail -t'
+    cmd = shlex.split(cmd_str)
+    if not cmd or not os.path.exists(cmd[0]):
+        raise errors.Oops('Sendmail command not found: ' + cmd_str + '. Use SMTP or sandbox mode on staging.')
+    for number, item in enumerate(items):
+        if number:
+            time.sleep(0.5)
+        message = _prepare_wire_message(profile, item)
+        proc = subprocess.run(cmd, input=bytes(message), capture_output=True, timeout=30, check=False)
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or b'').decode('utf-8', 'replace').strip()[:200]
+            raise errors.Oops('sendmail failed (' + str(proc.returncode) + '): ' + err)
+        sent(dict(item, message_id=message['Message-ID']))
+
+
+def sandbox_send(profile, items, sent=lambda item, bounced=False: None):
+    """Staging/sandbox delivery: writes .eml to outbox/sandbox/ and marks sent without touching external mail."""
+    sandbox_dir = storage.home() / 'outbox' / 'sandbox'
+    sandbox_dir.mkdir(parents=True, exist_ok=True)
+    storage.only_you(sandbox_dir, 0o700)
+    for item in items:
+        message = _prepare_wire_message(profile, item)
+        fname = (item.get('ref') or 'msg') + '-' + (item.get('label') or 'mail') + '.eml'
+        (sandbox_dir / fname).write_bytes(bytes(message))
+        sent(dict(item, message_id=message['Message-ID'], sandbox=True))
+
+
+def deliver(profile, items, transport='smtp', password=None, sent=lambda item, bounced=False: None, maps_user=''):
+    """Deliver queued emails using the selected transport ('smtp', 'sendmail', or 'sandbox')."""
+    if maps_user and transport != 'sandbox':
+        for item in items:
+            maps_whitelist(item.get('to', ''), item.get('broker', ''), item.get('ref', ''), maps_user=maps_user)
+    if transport == 'sandbox':
+        return sandbox_send(profile, items, sent)
+    if transport == 'sendmail':
+        return sendmail_send(profile, items, sent)
+    return smtp_send(profile, items, password, sent)

@@ -12,7 +12,7 @@ import socket
 import ssl
 import time
 
-from . import addresses, clock, errors, outbound, person, replies
+from . import addresses, attention, clock, errors, outbound, person, replies
 
 
 def reading_server(sending):
@@ -160,31 +160,37 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None)
         return {'ref': ref, 'broker': broker['name'], 'kind': 'delayed', 'answer': None, 'meaning': 'Your mail server has not delivered the letter yet and is still trying. Nothing changed; if it gives up, that bounce will be read.'}
     forged = fails_sender_checks(message)
     if bounce and not believed_bounce(profile, sent[ref], broker, sender, full, forged):
-        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
-                'meaning': 'This says your letter bounced, but it came from ' + (sender or 'an unknown address') + ', which is neither your own mail provider nor the broker, '
-                           'and it does not carry the ID your letter went out with. Anyone can put "mailer-daemon" in front of their own domain, so I changed nothing. '
-                           'If your letter really did not arrive, paste this with "reply".'}
+        meaning = ('This says your letter bounced, but it came from ' + (sender or 'an unknown address') + ', which is neither your own mail provider nor the broker, '
+                   'and it does not carry the ID your letter went out with. Anyone can put "mailer-daemon" in front of their own domain, so I changed nothing. '
+                   'If your letter really did not arrive, paste this with "reply".')
+        attention.record_unmatched_email(state, ref=ref, broker=broker['name'], sender=sender, subject=addresses.printable(message['Subject'])[:200], text=text, reason='unconfirmed_bounce', reads_as=replies.classify(text))
+        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None, 'meaning': meaning}
     if how == 'domain' and ref not in full and not (bounce and carries_sent_id(sent[ref], full)):
-        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
-                'meaning': 'Mail came from ' + sender + ', the broker\'s own domain, but it does not name your request, so I changed nothing: it could be about something else, such as an account you hold with them. Read it yourself; if it answers your request, paste it with "reply".'}
+        meaning = ('Mail came from ' + sender + ', the broker\'s own domain, but it does not name your request, so I changed nothing: it could be about something else, such as an account you hold with them. Read it yourself; if it answers your request, paste it with "reply".')
+        attention.record_unmatched_email(state, ref=ref, broker=broker['name'], sender=sender, subject=addresses.printable(message['Subject'])[:200], text=text, reason='domain_without_ref', reads_as=replies.classify(text))
+        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None, 'meaning': meaning}
     if forged and not bounce:
-        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
-                'meaning': 'Mail that says it is from ' + (sender or 'an unknown address') + ' did not pass your mail provider\'s checks that it really comes from that domain, so I changed nothing. '
-                           'Read it yourself; if you are sure it is theirs, paste it with "reply".'}
+        meaning = ('Mail that says it is from ' + (sender or 'an unknown address') + ' did not pass your mail provider\'s checks that it really comes from that domain, so I changed nothing. '
+                   'Read it yourself; if you are sure it is theirs, paste it with "reply".')
+        attention.record_unmatched_email(state, ref=ref, broker=broker['name'], sender=sender, subject=addresses.printable(message['Subject'])[:200], text=text, reason='sender_check_failed', reads_as=replies.classify(text))
+        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': replies.classify(text), 'subject': addresses.printable(message['Subject'])[:200], 'answer': None, 'meaning': meaning}
     reads = replies.classify(text, state.get('learned', ())) if bounce else ''
     if bounce and reads != 'bounced':
         # A bounce says one thing: the letter did not arrive. Mail dressed as one (a "mailer-daemon" name, a delivery-report
         # part) skips the checks a reply must pass, so whatever else it says (deleted, use our form, write to another
         # address) is not acted on.
-        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': reads, 'subject': addresses.printable(message['Subject'])[:200], 'answer': None,
-                'meaning': 'Mail from ' + (sender or 'an unknown address') + ' looks like a delivery report, but it does not plainly say your letter could not be delivered, so I changed nothing. '
-                           'Read it yourself; if it answers your request, paste it with "reply".'}
+        meaning = ('Mail from ' + (sender or 'an unknown address') + ' looks like a delivery report, but it does not plainly say your letter could not be delivered, so I changed nothing. '
+                   'Read it yourself; if it answers your request, paste it with "reply".')
+        attention.record_unmatched_email(state, ref=ref, broker=broker['name'], sender=sender, subject=addresses.printable(message['Subject'])[:200], text=text, reason='unconfirmed_delivery_report', reads_as=reads)
+        return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': reads, 'subject': addresses.printable(message['Subject'])[:200], 'answer': None, 'meaning': meaning}
     # From the broker's own domain, or, where that domain is one anyone can sign up at, from the broker's own address only.
     home = addresses.email_domain(broker.get('email'))
     theirs = sender == (broker.get('email') or '').lower() or home not in SHARED_MAIL and addresses.plain_domain(sender) == home
     if bounce or addresses.plain_domain(sender) and theirs:
         return replies.read_reply(state, ref, text)
-    return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
+    meaning = 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'
+    attention.record_unmatched_email(state, ref=ref, broker=broker['name'], sender=sender, subject=addresses.printable(message['Subject'])[:200], text=text, reason='stranger_sender', reads_as=replies.classify(text))
+    return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': meaning}
 
 
 MISSING_FOLDERS = 'Not read, because your mailbox has no folder by this name (check FDB_IMAP_FOLDERS): '
@@ -289,3 +295,36 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
     finally:  # mail already acted on stays recorded when a run stops partway; read again, a refusal would count twice
         state['read'] = sorted(seen)
     return out
+
+
+def ingest_raw(state, raw):
+    """Ingest one raw RFC822 message (e.g. intercepted in real time by MAPS) into state."""
+    if isinstance(raw, str):
+        raw = raw.encode('utf-8', 'replace')
+    profile = person.need_profile(state)
+    seen = set(state.get('read', []))
+    mine = {address.lower() for address in person.own_emails(profile)}
+    sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] != 'draft'}
+    domains = {}
+    for ref, request in sent.items():
+        domain = addresses.email_domain(state['brokers'][request['broker']].get('email'))
+        if domain and request['state'] not in CLOSED and domain not in SHARED_MAIL | {a.split('@')[-1] for a in mine}:
+            domains.setdefault(domain, []).append(ref)
+    message = email.message_from_bytes(raw, policy=email.policy.default)
+    sender = addresses.sender(message['From'])
+    x_ref = str(message.get('X-FDB-Ref') or '').strip().lower()
+    ref = x_ref if x_ref in sent else next((r for r in re.findall(r'req-[0-9a-f]{8}', str(message['Subject']).lower()) if r in sent), None)
+    refs = domains.get(addresses.plain_domain(sender), [])
+    how = 'subject' if ref else ('bounce' if sender.split('@')[0] in DAEMONS else ('domain' if len(refs) == 1 else 'subject'))
+    fallback = refs[0] if len(refs) == 1 else None
+    if not ref and how == 'domain':
+        ref = fallback
+    try:
+        found = read_message(state, profile, sent, mine, seen, ref, how, raw, fallback)
+    except Exception as problem:
+        found = unreadable(state, sent, seen, ref, raw, problem)
+    finally:
+        state['read'] = sorted(seen)
+    if found:
+        return {'status': 'processed', 'result': found}
+    return {'status': 'ignored'}
