@@ -162,6 +162,19 @@ def _strip_prefix(path):
     return clean
 
 
+def _app_links(state):
+    raw = os.environ.get('FDB_APP_LINKS', '').strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return parsed
+        except ValueError:
+            pass
+    links = (state.get('config') or {}).get('app_links')
+    return links if isinstance(links, list) else []
+
+
 def _status_payload(state, daemon):
     st = tracker.status(state) if state.get('profile') else {
         'you': '', 'brokers_known': len(state.get('brokers', {})),
@@ -175,6 +188,7 @@ def _status_payload(state, daemon):
         'status': st,
         'profile_ready': bool(state.get('profile')),
         'config': get_config(state),
+        'app_links': _app_links(state),
         'daemon': daemon.status(),
         'counts': {
             'attention': len(attention.open_items(state)),

@@ -216,16 +216,11 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
           <button type="button" class="theme-menu-item" onclick="closeMenus();switchTab('settings')"><span>⚙️</span> Settings</button>
         </div>
       </div>
-      <div class="theme-dropdown">
+      <div class="theme-dropdown" id="appSwitcherWrap" style="display:none;">
         <button id="btnAppSwitcher" class="btn" title="Switch Web Application" type="button" aria-haspopup="true" aria-expanded="false">
           <span>🛡️ FDB ▾</span>
         </button>
-        <div id="appMenu" class="theme-menu">
-          <a class="theme-menu-item" href="/?url=/jobhunt" target="_top"><span>💼</span> JobHunt</a>
-          <a class="theme-menu-item" href="/?url=/reachout" target="_top"><span>✉️</span> Reachout</a>
-          <a class="theme-menu-item" href="/?url=/aitrader" target="_top"><span>📈</span> AI Trader</a>
-          <a class="theme-menu-item active" href="/?url=/fdb" target="_top" title="Fuck data brokers!"><span>🛡️</span> FDB <span class="check">✓</span></a>
-        </div>
+        <div id="appMenu" class="theme-menu"></div>
       </div>
       <div class="theme-dropdown">
         <button id="btnThemeToggle" class="btn btn-theme-icon" title="Theme Selection" type="button" aria-haspopup="true" aria-expanded="false">
@@ -462,6 +457,12 @@ async function refreshAll() {
     const pLbl = document.getElementById('pause-label');
     if (pIcon) pIcon.textContent = isDaemonPaused ? '▶️' : '⏸️';
     if (pLbl) pLbl.textContent = isDaemonPaused ? 'Resume Daemon' : 'Pause Daemon';
+    const appWrap = document.getElementById('appSwitcherWrap');
+    const appMenu = document.getElementById('appMenu');
+    if (appWrap && appMenu && Array.isArray(data.app_links) && data.app_links.length) {
+      appMenu.innerHTML = data.app_links.map(a => `<a class="theme-menu-item ${a.active?'active':''}" href="${esc(a.url)}" target="${esc(a.target||'_self')}" ${a.title?`title="${esc(a.title)}"`:''}><span>${esc(a.icon||'')}</span> ${esc(a.label)} ${a.active?'<span class="check">✓</span>':''}</a>`).join('');
+      appWrap.style.display = 'inline-block';
+    }
   } catch (e) { toast(e.message); }
 }
 

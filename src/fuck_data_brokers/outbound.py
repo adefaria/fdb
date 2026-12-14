@@ -137,9 +137,9 @@ def explain(problem):
 MAPS_LIB = Path('/opt/clearscm/maps/lib')
 
 
-def maps_whitelist(target_email, broker_name='', ref='', maps_user='andrew', retention='60 days'):
+def maps_whitelist(target_email, broker_name='', ref='', maps_user='', retention='60 days'):
     """Best-effort auto-whitelist in MAPS with auto-aging retention so broker replies are not blocked permanently."""
-    if not target_email or not MAPS_LIB.exists():
+    if not target_email or not maps_user or not MAPS_LIB.exists():
         return False
     comment = ('FDB: ' + str(broker_name or target_email) + (' (' + ref + ')' if ref else ''))[:120]
     script = (

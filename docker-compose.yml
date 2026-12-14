@@ -1,0 +1,11 @@
+services:
+  fdb:
+    build: .
+    container_name: fdb-dashboard
+    ports:
+      - "8420:8420"
+    volumes:
+      - ./data:/data
+    environment:
+      - FDB_HOME=/data
+    restart: unless-stopped
