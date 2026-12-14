@@ -118,6 +118,30 @@ Run it once a week and the whole list is covered in a few months without you thi
 
 It can read the replies too. `python fuck_data_brokers.py inbox`, or `auto --inbox`, signs in to your mailbox with the same app password, only looks, and acts only on mail from the broker's own domain that names your request. No app password? Paste each reply into `reply`.
 
+## Use the Web Dashboard & Background Daemon
+
+Prefer a live web UI instead of the terminal? Start the built-in web server and background automation daemon (no external web server or dependencies required):
+
+```bash
+python fuck_data_brokers.py serve
+```
+
+Then open **http://127.0.0.1:8420/** in your browser.
+
+On **Windows or macOS** (or if you do not have Python installed), run it with Docker:
+
+```bash
+docker compose up -d --build
+```
+
+The dashboard includes:
+- **Background Daemon:** Periodically refreshes the broker list, drafts/sends batches, inspects pending web forms, chases late brokers, and updates Watchdog re-checks.
+- **Needs Attention Queue:** One-click triage for `unclear` replies (with optional `teach` rules and opt-in AI suggestions), safe same-domain `click_link` verification, unmatched inbound mail, and regulator complaints.
+- **Forms Queue:** Auto-inspected web forms (`checkform`), one-click copy buttons, popup form windows, and **Refuse ID / Extra Info** pushback.
+- **Re-Checks (Watchdog):** Tracks completed (`done` / `no_record`) brokers, re-verifies them after your configured cadence (default `180` days), and flags **Repeat Offenders** that re-acquire your data.
+
+See [docs/installation.md](docs/installation.md) for full setup, Docker, SMTP/Sendmail transport, systemd, and reverse-proxy instructions.
+
 ## When a broker says "use our form"
 
 Some will not act on an email. They want you on their web form, behind a CAPTCHA, because a company that scrapes the internet with bots would like to be sure you are not a bot.
