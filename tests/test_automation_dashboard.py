@@ -137,3 +137,9 @@ class AutomationDashboardTests(FdbCase):
         self.assertEqual(code, 200)
         self.assertIn('summary', run_res)
         self.assertNotIn('error', run_res['summary'])
+
+        item = attention.record_unmatched_email(self.state, ref='req-1', sender='x@y.com', text='hi')
+        storage.save(self.state)
+        code, dis_res = server.handle_api('POST', '/api/attention/resolve', {}, json.dumps({'id': item['id'], 'action': 'dismiss'}).encode('utf-8'), daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(dis_res['item']['status'], 'dismissed')

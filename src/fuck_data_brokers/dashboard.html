@@ -504,31 +504,43 @@ async function loadAttention() {
 }
 
 async function resolveUnclear(id, kind) {
-  const phrase = document.getElementById('teach-' + id)?.value || '';
-  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'resolve', classify_as: kind, teach_phrase: phrase }) });
-  toast('Classified as ' + kind); refreshAll(); loadAttention();
+  try {
+    const phrase = document.getElementById('teach-' + id)?.value || '';
+    await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'resolve', classify_as: kind, teach_phrase: phrase }) });
+    toast('Classified as ' + kind); refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
 }
 async function verifyLink(id, url) {
-  const res = await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'verify', url }) });
-  toast(res.result?.ok ? 'Link verified (' + res.result.status + ')' : ('Failed: ' + (res.result?.error || res.result?.status)));
-  refreshAll(); loadAttention();
+  try {
+    const res = await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'verify', url }) });
+    toast(res.result?.ok ? 'Link verified (' + res.result.status + ')' : ('Failed: ' + (res.result?.error || res.result?.status)));
+    refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
 }
 async function attachEmail(id) {
-  const ref = document.getElementById('att-ref-' + id)?.value || '';
-  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'attach', ref }) });
-  toast('Attached to ' + ref); refreshAll(); loadAttention();
+  try {
+    const ref = document.getElementById('att-ref-' + id)?.value || '';
+    await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'attach', ref }) });
+    toast('Attached to ' + ref); refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
 }
 async function acceptMoved(id, email) {
-  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'accept', email }) });
-  toast('Updated broker email to ' + email); refreshAll(); loadAttention();
+  try {
+    await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'accept', email }) });
+    toast('Updated broker email to ' + email); refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
 }
 async function resolveComplaint(id) {
-  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'filed' }) });
-  toast('Complaint marked filed'); refreshAll(); loadAttention();
+  try {
+    await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'filed' }) });
+    toast('Complaint marked filed'); refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
 }
 async function dismissAtt(id) {
-  await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'dismiss' }) });
-  toast('Dismissed'); refreshAll(); loadAttention();
+  try {
+    await api('/attention/resolve', { method:'POST', body: JSON.stringify({ id, action:'dismiss' }) });
+    toast('Dismissed'); refreshAll(); loadAttention();
+  } catch (e) { toast(e.message); }
 }
 
 async function loadForms() {

@@ -309,7 +309,8 @@ def handle_api(method, path, query, body_bytes, daemon):
 
         if method == 'POST':
             if clean == '/api/attention/resolve':
-                res = attention.resolve_item(state, payload.get('id', ''), payload.get('action', ''), **payload)
+                params = {k: v for k, v in payload.items() if k not in ('id', 'action')}
+                res = attention.resolve_item(state, payload.get('id', ''), payload.get('action', ''), **params)
                 storage.save(state)
                 return 200, res
             if clean == '/api/forms/action':
