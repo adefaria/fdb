@@ -552,12 +552,12 @@ async function loadForms() {
   }
   el.innerHTML = data.forms.map(f => {
     const fc = f.form_check ? `<div class="mono" style="margin:.4rem 0;color:var(--info)">${esc(f.form_check.meaning)}</div>` : (f.form_check_error ? `<div class="mono" style="color:var(--warn)">${esc(f.form_check_error)}</div>` : '');
-    const checkBtn = f.form_check ? '' : `<button class="btn btn-sm" onclick="formAction('${esc(f.ref)}','check')">Check Form</button>`;
+    const checkBtn = f.form_check ? '' : `<button class="btn btn-sm" onclick="handleFormAction('${esc(f.ref)}','check')">Check Form</button>`;
     return `<div class="card"><div class="card-head"><div class="card-title"><a href="${esc(f.form_url)}" data-open-url="${esc(f.form_url)}" style="color:inherit;text-decoration:underline;text-decoration-color:var(--border-glow);text-underline-offset:3px;" title="Open ${esc(f.form_url)}">${esc(f.broker)}</a> <span class="mono">${esc(f.ref)}</span></div>` +
       `<div class="btn-row" style="margin:0">${checkBtn}` +
-      `<button class="btn btn-sm btn-ok" onclick="formAction('${esc(f.ref)}','sent')">Mark Submitted</button>` +
-      `<button class="btn btn-sm btn-warn" onclick="formAction('${esc(f.ref)}','refuse_info')" title="Refuse ID or extra PII demand and fight via email or regulator">Refuse ID / Extra Info</button>` +
-      `<button class="btn btn-sm" onclick="formAction('${esc(f.ref)}','skip')">Skip</button></div></div>${fc}` +
+      `<button class="btn btn-sm btn-ok" onclick="handleFormAction('${esc(f.ref)}','sent')">Mark Submitted</button>` +
+      `<button class="btn btn-sm btn-warn" onclick="handleFormAction('${esc(f.ref)}','refuse_info')" title="Refuse ID or extra PII demand and fight via email or regulator">Refuse ID / Extra Info</button>` +
+      `<button class="btn btn-sm" onclick="handleFormAction('${esc(f.ref)}','skip')">Skip</button></div></div>${fc}` +
       `<div class="btn-row"><button class="btn btn-sm" data-copy="${esc(f.enter.name)}">Copy Name</button>` +
       (f.enter.emails||[]).map(em => `<button class="btn btn-sm" data-copy="${esc(em)}">Copy ${esc(em)}</button>`).join('') +
       `<button class="btn btn-sm" data-copy="${esc(f.body)}">Copy Letter</button></div></div>`;
@@ -593,7 +593,7 @@ function copyText(txt) {
     fallback();
   }
 }
-async function formAction(ref, action) {
+async function handleFormAction(ref, action) {
   try {
     if (action === 'check') toast('Checking form...');
     const res = await api('/forms/action', { method:'POST', body: JSON.stringify({ ref, action }) });
