@@ -195,7 +195,11 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
 <div class="app">
   <header class="nav">
     <div class="brand">
-      <div class="brand-mark" title="Fuck data brokers!">FDB</div>
+      <div class="theme-dropdown" id="appSwitcherWrap" style="display:none;">
+        <div class="brand-mark" id="btnAppSwitcher" title="Fuck data brokers!" style="cursor:pointer;" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">FDB</div>
+        <div id="appMenu" class="theme-menu" style="left:0;right:auto;"></div>
+      </div>
+      <div class="brand-mark" id="brandFallback" title="Fuck data brokers!">FDB</div>
       <div>
         <h1>Data Broker Takedown</h1>
         <small id="subtitle">Loading status...</small>
@@ -215,12 +219,6 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
           <button type="button" class="theme-menu-item" onclick="closeMenus();openRequestsFiltered('')"><span>📋</span> All Requests</button>
           <button type="button" class="theme-menu-item" onclick="closeMenus();switchTab('settings')"><span>⚙️</span> Settings</button>
         </div>
-      </div>
-      <div class="theme-dropdown" id="appSwitcherWrap" style="display:none;">
-        <button id="btnAppSwitcher" class="btn" title="Switch Web Application" type="button" aria-haspopup="true" aria-expanded="false">
-          <span>🛡️ FDB ▾</span>
-        </button>
-        <div id="appMenu" class="theme-menu"></div>
       </div>
       <div class="theme-dropdown">
         <button id="btnThemeToggle" class="btn btn-theme-icon" title="Theme Selection" type="button" aria-haspopup="true" aria-expanded="false">
@@ -458,10 +456,12 @@ async function refreshAll() {
     if (pIcon) pIcon.textContent = isDaemonPaused ? '▶️' : '⏸️';
     if (pLbl) pLbl.textContent = isDaemonPaused ? 'Resume Daemon' : 'Pause Daemon';
     const appWrap = document.getElementById('appSwitcherWrap');
+    const appFallback = document.getElementById('brandFallback');
     const appMenu = document.getElementById('appMenu');
     if (appWrap && appMenu && Array.isArray(data.app_links) && data.app_links.length) {
       appMenu.innerHTML = data.app_links.map(a => `<a class="theme-menu-item ${a.active?'active':''}" href="${esc(a.url)}" target="${esc(a.target||'_self')}" ${a.title?`title="${esc(a.title)}"`:''}><span>${esc(a.icon||'')}</span> ${esc(a.label)} ${a.active?'<span class="check">✓</span>':''}</a>`).join('');
       appWrap.style.display = 'inline-block';
+      if (appFallback) appFallback.style.display = 'none';
     }
   } catch (e) { toast(e.message); }
 }
