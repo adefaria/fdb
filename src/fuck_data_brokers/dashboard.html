@@ -507,8 +507,9 @@ async function loadAttention() {
       const btns = (item.candidates || []).map(em => `<button class="btn btn-sm btn-primary" onclick="acceptMoved('${esc(item.id)}','${esc(em)}')">Use ${esc(em)}</button>`).join('');
       controls = `<div class="btn-row">${btns}<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
     } else if (item.kind === 'complaint') {
+      const desc = `I submitted a written privacy deletion and opt-out request to ${item.broker || 'this business'} (ref ${item.ref || ''}). Issue: ${item.why || ''}.`;
       controls = `<div style="margin:.4rem 0"><b>Regulator:</b> ${esc(item.regulator)}<br><b>Why:</b> ${esc(item.why)}<br><small style="color:var(--text-muted)">${linkify(item.how)}</small></div>` +
-        `<div class="btn-row"><button class="btn btn-sm btn-ok" onclick="resolveComplaint('${esc(item.id)}')">Mark Filed</button><button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+        `<div class="btn-row"><button class="btn btn-sm" data-copy="${esc(desc)}">Copy Description</button><button class="btn btn-sm btn-ok" onclick="resolveComplaint('${esc(item.id)}')">Mark Filed</button><button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
     }
     return `<div class="card"><div class="card-head"><div class="card-title">${esc(item.broker || 'Unknown Broker')} <span class="status-pill st-refused">${esc(item.kind)}</span></div><span class="mono">${esc(item.ref||'')}</span></div>` +
       (item.text ? `<div class="snippet">${esc(item.text)}</div>` : '') + controls + `</div>`;
