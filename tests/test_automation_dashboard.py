@@ -158,3 +158,14 @@ class AutomationDashboardTests(FdbCase):
         self.assertEqual(rec_res['item']['status'], 'resolved')
         self.assertEqual(rec_res['item']['resolution'], 'classified:no_record')
         self.assertEqual(storage.load()['requests'][req_link['ref']]['state'], 'no_record')
+
+        req_form = self.sent_request()
+        self.state['requests'][req_form['ref']]['state'] = 'form'
+        self.state['requests'][req_form['ref']]['via'] = 'form'
+        storage.save(self.state)
+        code, skip_res = server.handle_api('POST', '/api/forms/action', {}, json.dumps({'ref': req_form['ref'], 'action': 'skip'}).encode('utf-8'), daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(skip_res['skipped'], req_form['ref'])
+        after_skip = storage.load()
+        self.assertEqual(after_skip['requests'][req_form['ref']]['state'], 'skipped')
+        self.assertIn(req_form['broker'], after_skip['skip'])

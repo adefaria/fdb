@@ -261,6 +261,25 @@ def form_refuses_extra(state, ref):
             'meaning': 'This broker publishes no email and its form demands extra personal details. ' + (('Complain to ' + regulator + '. ' + how) if regulator else how)}
 
 
+def skip_form(state, ref):
+    """Dismiss a queued form request, clear its unsent mail, and skip future requests to this broker."""
+    ref_key = str(ref or '').strip()
+    request = state['requests'].get(ref_key)
+    if not request:
+        raise errors.Oops('No request with reference ' + str(ref) + '.')
+    broker_key = request['broker']
+    broker_name = state['brokers'].get(broker_key, {}).get('name', broker_key)
+    state['skip'] = sorted(set(state.get('skip', [])) | {broker_key})
+    records.clear_mail(state, lambda m: m['ref'] == ref_key, sent=False)
+    if request['state'] == 'draft' and not request.get('sent_at'):
+        del state['requests'][ref_key]
+    else:
+        request.pop('via', None)
+        request['state'] = 'skipped'
+        records.log(request, 'Form skipped by user.')
+    return {'skipped': ref_key, 'broker': broker_name}
+
+
 SILENCE_DAYS, AGAIN_DAYS = 14, 180
 
 
@@ -376,7 +395,7 @@ def watchdog_summary(state):
 
 
 STATE_WORDS = {'id_wall': 'their only form demands ID', 'form': 'they want their form filled in', 'draft': 'letter written, not sent', 'sent': 'sent, waiting', 'acknowledged': 'they said "received"', 'answered': 'you answered their excuse',
-               'answer_waiting': 'answer written, not sent', 'refused': 'refused twice', 'bounced': 'their address is dead', 'done': 'they say deleted', 'no_record': 'they hold nothing'}
+               'answer_waiting': 'answer written, not sent', 'refused': 'refused twice', 'bounced': 'their address is dead', 'done': 'they say deleted', 'no_record': 'they hold nothing', 'skipped': 'skipped'}
 
 
 def status(state):

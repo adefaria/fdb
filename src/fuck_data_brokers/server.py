@@ -324,7 +324,7 @@ def handle_api(method, path, query, body_bytes, daemon):
                 elif action == 'refuse_info':
                     res = tracker.form_refuses_extra(state, ref)
                 elif action == 'skip':
-                    res = roster.skip_brokers(state, ref, False)
+                    res = tracker.skip_form(state, ref)
                 else:
                     return 400, {'error': 'Unknown form action.'}
                 storage.save(state)
