@@ -356,6 +356,13 @@ let openRequests = [];
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+function linkify(s) {
+  return esc(s).replace(/https?:\/\/[^\s<>"'\)\]]+/g, url => {
+    const clean = url.replace(/[.,;:!?]+$/, '');
+    const tail = url.slice(clean.length);
+    return `<a href="${clean}" target="_blank" rel="noopener noreferrer">${clean}</a>${tail}`;
+  });
+}
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg; el.classList.add('show');
@@ -495,7 +502,7 @@ async function loadAttention() {
       const btns = (item.candidates || []).map(em => `<button class="btn btn-sm btn-primary" onclick="acceptMoved('${esc(item.id)}','${esc(em)}')">Use ${esc(em)}</button>`).join('');
       controls = `<div class="btn-row">${btns}<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
     } else if (item.kind === 'complaint') {
-      controls = `<div style="margin:.4rem 0"><b>Regulator:</b> ${esc(item.regulator)}<br><b>Why:</b> ${esc(item.why)}<br><small style="color:var(--text-muted)">${esc(item.how)}</small></div>` +
+      controls = `<div style="margin:.4rem 0"><b>Regulator:</b> ${esc(item.regulator)}<br><b>Why:</b> ${esc(item.why)}<br><small style="color:var(--text-muted)">${linkify(item.how)}</small></div>` +
         `<div class="btn-row"><button class="btn btn-sm btn-ok" onclick="resolveComplaint('${esc(item.id)}')">Mark Filed</button><button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
     }
     return `<div class="card"><div class="card-head"><div class="card-title">${esc(item.broker || 'Unknown Broker')} <span class="status-pill st-refused">${esc(item.kind)}</span></div><span class="mono">${esc(item.ref||'')}</span></div>` +
