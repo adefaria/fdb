@@ -324,7 +324,7 @@ def resolve_item(state, att_id, action, **params):
 
     kind = item.get('kind')
     ref = item.get('ref', '')
-    if kind == 'unclear':
+    if kind == 'unclear' or (kind == 'click_link' and action == 'resolve' and params.get('classify_as')):
         chosen = params.get('classify_as', '')
         teach_phrase = params.get('teach_phrase', '')
         res = apply_manual_classification(state, ref, chosen, item.get('text', ''), teach_phrase=teach_phrase)

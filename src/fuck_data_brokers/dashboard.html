@@ -473,6 +473,13 @@ async function refreshAll() {
   } catch (e) { toast(e.message); }
 }
 
+function classifyControls(item, excludeKind) {
+  const kinds = excludeKind ? KINDS.filter(k => k !== excludeKind) : KINDS;
+  return `<div class="btn-row"><input id="teach-${esc(item.id)}" placeholder="Optional 2-12 word teach phrase..." style="flex:1;min-width:220px" value="${esc(item.ai_suggestion?.phrase||'')}"></div>` +
+    `<div class="btn-row">${kinds.map(k => `<button class="btn btn-sm ${item.ai_suggestion?.kind===k?'btn-primary':''}" onclick="resolveUnclear('${esc(item.id)}','${k}')">${esc(k)}</button>`).join('')}` +
+    `<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+}
+
 async function loadAttention() {
   const el = document.getElementById('tab-attention');
   const [att, reqs] = await Promise.all([api('/attention'), api('/requests?size=200')]);
@@ -485,13 +492,11 @@ async function loadAttention() {
     let controls = '';
     if (item.kind === 'unclear') {
       const ai = item.ai_suggestion ? `<div class="mono" style="color:var(--info);margin:.3rem 0">AI Suggestion: <b>${esc(item.ai_suggestion.kind)}</b> (${Math.round((item.ai_suggestion.confidence||0)*100)}%) — ${esc(item.ai_suggestion.reason||'')}</div>` : '';
-      controls = ai + `<div class="btn-row"><input id="teach-${esc(item.id)}" placeholder="Optional 2-8 word teach phrase..." style="flex:1;min-width:220px" value="${esc(item.ai_suggestion?.phrase||'')}"></div>` +
-        `<div class="btn-row">${KINDS.map(k => `<button class="btn btn-sm ${item.ai_suggestion?.kind===k?'btn-primary':''}" onclick="resolveUnclear('${esc(item.id)}','${k}')">${esc(k)}</button>`).join('')}` +
-        `<button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+      controls = ai + classifyControls(item);
     } else if (item.kind === 'click_link') {
       const links = (item.links || []).map(l => `<div class="btn-row"><span class="status-pill ${l.safe_same_domain?'st-done':'st-refused'}">${l.safe_same_domain?'Safe Same Domain':'External Domain'}</span><span class="mono" style="word-break:break-all">${esc(l.url)}</span>` +
         (l.safe_same_domain ? `<button class="btn btn-sm btn-ok" onclick="verifyLink('${esc(item.id)}','${esc(l.url)}')">Verify Link</button>` : `<a class="btn btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">Open Manually</a>`) + `</div>`).join('');
-      controls = links + `<div class="btn-row"><button class="btn btn-sm" onclick="dismissAtt('${esc(item.id)}')">Dismiss</button></div>`;
+      controls = links + classifyControls(item, 'click_link');
     } else if (item.kind === 'unmatched_email') {
       const opts = openRequests.map(r => `<option value="${esc(r.ref)}" ${r.ref===item.ref?'selected':''}>${esc(r.ref)} — ${esc(r.broker)}</option>`).join('');
       controls = `<div class="mono" style="color:var(--warn)">From: ${esc(item.sender)} | Reason: ${esc(item.reason)}</div>` +

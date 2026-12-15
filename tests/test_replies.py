@@ -780,6 +780,13 @@ class ReplyTests(FdbCase):
         self.assertIn('never clicks links', result['meaning'])
         self.assertEqual(self.state['requests'][request['ref']]['state'], 'sent', 'the request stays open')
 
+    def test_no_record_with_optional_link_beats_click_link(self):
+        text = (
+            'No records matching your request exist in our database. '
+            'If you wish to provide a work email, respond to this email or use the link below.'
+        )
+        self.assertEqual(replies.classify(text), 'no_record')
+
     def test_a_second_use_our_form_reply_after_the_form_went_in_changes_nothing(self):
         request = self.sent_request('california')
         ref = request['ref']

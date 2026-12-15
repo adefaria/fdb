@@ -143,3 +143,18 @@ class AutomationDashboardTests(FdbCase):
         code, dis_res = server.handle_api('POST', '/api/attention/resolve', {}, json.dumps({'id': item['id'], 'action': 'dismiss'}).encode('utf-8'), daemon)
         self.assertEqual(code, 200)
         self.assertEqual(dis_res['item']['status'], 'dismissed')
+
+        req_link = self.sent_request()
+        link_item = attention.record_click_link(self.state, req_link['ref'], 'Use the link below: https://other.example.com/opt-out')
+        storage.save(self.state)
+        code, rec_res = server.handle_api(
+            'POST',
+            '/api/attention/resolve',
+            {},
+            json.dumps({'id': link_item['id'], 'action': 'resolve', 'classify_as': 'no_record'}).encode('utf-8'),
+            daemon,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(rec_res['item']['status'], 'resolved')
+        self.assertEqual(rec_res['item']['resolution'], 'classified:no_record')
+        self.assertEqual(storage.load()['requests'][req_link['ref']]['state'], 'no_record')
