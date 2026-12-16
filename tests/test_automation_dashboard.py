@@ -169,3 +169,10 @@ class AutomationDashboardTests(FdbCase):
         after_skip = storage.load()
         self.assertEqual(after_skip['requests'][req_form['ref']]['state'], 'skipped')
         self.assertIn(req_form['broker'], after_skip['skip'])
+
+        links = attention.extract_links(
+            'Use https://www.google.com/url?q=https://example-broker.test/opt-out%23form&source=gmail',
+            {'name': 'Example', 'email': 'privacy@example-broker.test', 'website': 'https://example-broker.test'},
+        )
+        self.assertEqual(links[0]['url'], 'https://example-broker.test/opt-out#form')
+        self.assertTrue(links[0]['safe_same_domain'])

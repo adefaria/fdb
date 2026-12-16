@@ -61,6 +61,22 @@ def _broker_name(state, ref):
     return (state.get('brokers', {}).get(req.get('broker', '')) or {}).get('name', req.get('broker', ''))
 
 
+def _unwrap_redirect(url):
+    """Unwrap common email redirect wrappers (Google / Outlook SafeLinks) to the target URL."""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or '').lower()
+    qs = urllib.parse.parse_qs(parsed.query)
+    if host.endswith('google.com') and parsed.path == '/url':
+        target = (qs.get('q') or qs.get('url') or [''])[0]
+        if target.startswith(('http://', 'https://')):
+            return target
+    if host.endswith('.safelinks.protection.outlook.com'):
+        target = (qs.get('url') or [''])[0]
+        if target.startswith(('http://', 'https://')):
+            return target
+    return url
+
+
 def extract_links(text, broker):
     """Extract URLs from a reply and tag whether each is on the broker's own domain."""
     from . import inbound
@@ -70,7 +86,7 @@ def extract_links(text, broker):
         broker_domains.add(email_dom)
     seen, found = set(), []
     for raw in LINK_RE.findall(str(text or '')):
-        url = raw.rstrip('.,;:!?')
+        url = _unwrap_redirect(raw.rstrip('.,;:!?'))
         if url in seen:
             continue
         seen.add(url)
