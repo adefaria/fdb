@@ -176,3 +176,36 @@ class AutomationDashboardTests(FdbCase):
         )
         self.assertEqual(links[0]['url'], 'https://example-broker.test/opt-out#form')
         self.assertTrue(links[0]['safe_same_domain'])
+
+    def test_unsent_view_and_single_send(self):
+        daemon = server.DaemonController(interval=300, enabled=False)
+        req1 = self.sent_request()
+        self.state['requests'][req1['ref']]['state'] = 'draft'
+        self.state['requests'][req1['ref']]['sent_at'] = 0
+
+        req2 = self.sent_request()
+        self.state['mail'] = [{'ref': req2['ref'], 'label': 'reminder', 'subject': 'Reminder', 'body': 'Please reply.'}]
+        storage.save(self.state)
+
+        code, unsent_res = server.handle_api('GET', '/api/unsent', {}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(unsent_res['unsent']), 2)
+
+        code, send_one = server.handle_api('POST', '/api/send', {}, json.dumps({'ref': req2['ref'], 'label': 'reminder', 'transport': 'sandbox'}).encode('utf-8'), daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(send_one['sent']), 1)
+        self.assertIn(req2['ref'], send_one['sent'][0])
+
+        code, after_one = server.handle_api('GET', '/api/unsent', {}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual([u['ref'] for u in after_one['unsent']], [req1['ref']])
+
+        code, send_rest = server.handle_api('POST', '/api/send', {}, json.dumps({'transport': 'sandbox'}).encode('utf-8'), daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(send_rest['sent'], [req1['ref']])
+
+        html = server.DASHBOARD_FILE.read_text(encoding='utf-8')
+        self.assertIn('id="tab-unsent"', html)
+        self.assertIn('loadUnsent()', html)
+        self.assertIn('sendSingleDraft(', html)
+        self.assertIn('Send Queue', html)
