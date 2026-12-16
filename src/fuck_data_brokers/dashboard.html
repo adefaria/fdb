@@ -213,6 +213,7 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
           <span>⚙️ Actions ▾</span>
         </button>
         <div id="actionsMenu" class="theme-menu" style="min-width:175px;">
+          <button type="button" class="theme-menu-item" onclick="closeMenus();switchTab('unsent', 'card-unsent')"><span>✉️</span> Unsent Drafts</button>
           <button type="button" class="theme-menu-item" onclick="closeMenus();sendQueued()"><span>📤</span> Send Queued</button>
           <button type="button" class="theme-menu-item" onclick="closeMenus();checkInbox()"><span>📥</span> Check Inbox</button>
           <button type="button" class="theme-menu-item" id="pause-menu-btn" onclick="closeMenus();togglePause()"><span id="pause-icon">⏸️</span> <span id="pause-label">Pause Daemon</span></button>
@@ -238,12 +239,13 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
     <div class="kpi" id="card-sent" onclick="openRequestsFiltered('sent', 'card-sent')" title="View sent requests waiting for reply"><div class="label">Sent / Waiting</div><div class="val" id="k-sent">0</div></div>
     <div class="kpi" id="card-done" onclick="openRequestsFiltered('done', 'card-done')" title="View completed deletions"><div class="label">Deleted / Clear</div><div class="val" id="k-done">0</div></div>
     <div class="kpi" id="card-forms" onclick="switchTab('forms', 'card-forms')" title="Open Forms Queue"><div class="label">Forms Queued</div><div class="val" id="k-forms">0</div></div>
-    <div class="kpi" id="card-unsent" onclick="openRequestsFiltered('draft', 'card-unsent')" title="View unsent draft letters"><div class="label">Unsent Drafts</div><div class="val" id="k-unsent">0</div></div>
+    <div class="kpi" id="card-unsent" onclick="switchTab('unsent', 'card-unsent')" title="Open Unsent Drafts queue"><div class="label">Unsent Drafts</div><div class="val" id="k-unsent">0</div></div>
     <div class="kpi" id="card-wd" onclick="switchTab('watchdog', 'card-wd')" title="Brokers due for periodic re-verification &amp; broker directory controls"><div class="label">Re-Checks &amp; Brokers</div><div class="val" id="k-wd">0</div></div>
   </section>
 
   <section id="tab-attention" class="panel active"></section>
   <section id="tab-forms" class="panel"></section>
+  <section id="tab-unsent" class="panel"></section>
   <section id="tab-requests" class="panel">
     <div class="card">
       <div class="card-head">
@@ -435,6 +437,7 @@ function switchTab(name, cardId = '') {
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'attention') loadAttention();
   if (name === 'forms') loadForms();
+  if (name === 'unsent') loadUnsent();
   if (name === 'requests') loadRequests(1);
   if (name === 'watchdog') { loadWatchdog(); loadBrokers(); }
   if (name === 'settings') loadSettings();
@@ -575,6 +578,47 @@ async function loadForms() {
       (f.enter.emails||[]).map(em => `<button class="btn btn-sm" data-copy="${esc(em)}">Copy ${esc(em)}</button>`).join('') +
       `<button class="btn btn-sm" data-copy="${esc(f.body)}">Copy Letter</button></div></div>`;
   }).join('');
+}
+async function loadUnsent() {
+  const el = document.getElementById('tab-unsent');
+  try {
+    const data = await api('/unsent');
+    const items = data.unsent || [];
+    const held = data.held || {};
+    const header = `<div class="card"><div class="card-head"><div class="card-title">Unsent Drafts (${items.length})</div>` +
+      `<div class="btn-row" style="margin:0"><button class="btn btn-sm btn-primary" onclick="sendQueued()" ${items.length ? '' : 'disabled'}>Send Queue</button></div></div></div>`;
+    if (!items.length) {
+      el.innerHTML = header + '<div class="card"><div class="card-title">No Unsent Drafts</div></div>';
+      return;
+    }
+    el.innerHTML = header + items.map(u => {
+      const labelText = (u.label || 'request').replace(/[-_]/g, ' ');
+      const heldBadge = held[u.ref] ? `<span class="badge st-draft" title="Waiting for review before batch Send Queue">Held (unseen)</span>` : '';
+      return `<div class="card"><div class="card-head"><div class="card-title">${esc(u.broker)} <span class="mono">${esc(u.ref)}</span> ` +
+        `<span class="badge st-draft">${esc(labelText)}</span> ${heldBadge}</div>` +
+        `<div class="btn-row" style="margin:0">` +
+        `<button class="btn btn-sm btn-ok" onclick="sendSingleDraft('${esc(u.ref)}','${esc(u.label)}',this)">Send</button>` +
+        `<button class="btn btn-sm" data-copy="${esc(u.body)}">Copy Letter</button>` +
+        `<button class="btn btn-sm" onclick="openReq('${esc(u.ref)}')">Details</button></div></div>` +
+        `<div class="mono" style="margin:.35rem 0">To: ${esc(u.to)} • Subject: ${esc(u.subject)}</div>` +
+        `<details><summary style="cursor:pointer;color:var(--muted);font-size:.88rem">Preview letter</summary>` +
+        `<pre class="mono" style="white-space:pre-wrap;margin:.5rem 0 0;font-size:.85rem">${esc(u.body)}</pre></details></div>`;
+    }).join('');
+  } catch (e) {
+    el.innerHTML = `<div class="card"><div class="card-title">Failed to load unsent drafts</div><div class="mono">${esc(e.message)}</div></div>`;
+  }
+}
+async function sendSingleDraft(ref, label, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/send', { method:'POST', body: JSON.stringify({ ref, label }) });
+    toast('Sent: ' + (res.sent?.join(', ') || ref));
+    refreshAll();
+    loadUnsent();
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast(e.message);
+  }
 }
 function openFormWindow(url) {
   window.open(url, 'fdb_form_win', 'width=980,height=820,resizable=yes,scrollbars=yes');
@@ -750,7 +794,9 @@ async function runCycle() {
 async function sendQueued() {
   try {
     const res = await api('/send', { method:'POST', body: JSON.stringify({}) });
-    toast('Sent: ' + (res.sent?.length || 0)); refreshAll();
+    toast('Sent: ' + (res.sent?.length || 0));
+    refreshAll();
+    if (document.getElementById('tab-unsent')?.classList.contains('active')) loadUnsent();
   } catch (e) { toast(e.message); }
 }
 async function checkInbox() {

@@ -154,16 +154,24 @@ def held(state):
     return {item['ref']: item['broker'] for item in records.unsent(state) if state['brokers'][state['requests'][item['ref']]['broker']].get('unseen')}
 
 
-def send_all(state, limit=20, password=None, transport=None, maps_user=''):
-    """Send what is waiting: follow-ups first, then first letters, up to the limit. Each one is recorded the moment
-    the mail server accepts it and the record is saved, so stopping half way never sends anything twice.
-    An address the server refuses is a bounce, as if they had written back, and never holds up the rest."""
+def send_all(state, limit=20, password=None, transport=None, maps_user='', only=None):
+    """Send what is waiting: follow-ups first, then first letters, up to the limit, or one specific draft when `only`
+    is (ref, label). Each one is recorded the moment the mail server accepts it and the record is saved, so stopping
+    half way never sends anything twice. An address the server refuses is a bounce, as if they had written back, and
+    never holds up the rest."""
     profile = person.need_profile(state)
     cfg = state.get('config') or {}
     transport = transport or os.environ.get('FDB_TRANSPORT') or cfg.get('transport') or 'smtp'
     maps_user = maps_user or cfg.get('maps_user', '')
-    items, done = [i for i in records.unsent(state) if i['ref'] not in held(state)], []
-    items = [i for i in items if i['label'] != 'request'] + [i for i in items if i['label'] == 'request'][:max(0, limit)]  # a negative limit would slice from the end
+    if only:
+        ref, label = only
+        items = [i for i in records.unsent(state) if i['ref'] == ref and (not label or i['label'] == label)]
+        if not items:
+            raise errors.Oops('Unsent draft not found.')
+    else:
+        items = [i for i in records.unsent(state) if i['ref'] not in held(state)]
+        items = [i for i in items if i['label'] != 'request'] + [i for i in items if i['label'] == 'request'][:max(0, limit)]  # a negative limit would slice from the end
+    done = []
     items = [dict(i, sender=person.for_broker(profile, state['brokers'][state['requests'][i['ref']]['broker']])['email']) for i in items]
 
     def accepted(item, bounced=False):

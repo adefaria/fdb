@@ -348,12 +348,15 @@ def handle_api(method, path, query, body_bytes, daemon):
                 return 200, res
             if clean == '/api/send':
                 cfg = get_config(state)
+                ref = (payload.get('ref') or '').strip()
+                label = (payload.get('label') or '').strip()
                 sent = tracker.send_all(
                     state,
                     limit=int(payload.get('limit') or cfg['limit']),
                     password=daemon.password or None,
                     transport=payload.get('transport') or cfg['transport'],
                     maps_user=cfg.get('maps_user', ''),
+                    only=(ref, label) if ref else None,
                 )
                 storage.save(state)
                 return 200, {'sent': sent}
