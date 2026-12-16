@@ -273,7 +273,31 @@ def html_form_fields(page):
     return {'made_with': 'a plain web form', 'fields': fields, 'email_check': False, 'phone_check': False, 'id_check': False} if fields else None
 
 
-def check_form(url, broker, read=None):
+def _render_with_playwright(url, broker, vouched=''):
+    """Optionally render a JS-built form page with Playwright when available."""
+    if not form_host_allowed(url, broker, vouched):
+        return ''
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return ''
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.route('**/*', lambda route: route.continue_() if form_host_allowed(route.request.url, broker, vouched) or route.request.resource_type in ('stylesheet', 'script', 'font', 'xhr', 'fetch') else route.abort())
+                page.goto(url, wait_until='networkidle', timeout=20000)
+                if not form_host_allowed(page.url, broker, vouched):
+                    return ''
+                return page.content()
+            finally:
+                browser.close()
+    except Exception:
+        return ''
+
+
+def check_form(url, broker, read=None, render=None):
     """Read their form and say what it would take from you, compared with what your letter already gave them.
     Nothing is filled in or sent; the page is only read."""
     page = (read or read_page)(url, broker)
@@ -281,6 +305,13 @@ def check_form(url, broker, read=None):
         form = onetrust_fields(page) or google_form_fields(page) or html_form_fields(page)
     except (LookupError, TypeError, AttributeError, ValueError, RecursionError):  # a page shaped unlike any we know is unknown, not a crash
         form = None
+    if not form and (render is not None or read is None):
+        rendered = (render or _render_with_playwright)(url, broker)
+        if rendered:
+            try:
+                form = onetrust_fields(rendered) or google_form_fields(rendered) or html_form_fields(rendered)
+            except (LookupError, TypeError, AttributeError, ValueError, RecursionError):
+                form = None
     if not form:
         return {'url': url, 'made_with': 'unknown', 'fields': [], 'needs': [], 'may_need': [], 'optional': [], 'checked': clock.day(clock.now()),
                 'meaning': 'Their form is built by scripts as it opens, so its questions cannot be read from here. Open it and look before you type anything.'}
@@ -325,7 +356,12 @@ def form_check(state, ref, url=''):
     if not url:
         raise errors.Oops(broker['name'] + ' has no form page on record. Give its address.')
     try:
-        found = check_form(url, broker, read=lambda page, whose: read_page(page, whose, given))
+        found = check_form(
+            url,
+            broker,
+            read=lambda page, whose: read_page(page, whose, given),
+            render=lambda page, whose: _render_with_playwright(page, whose, given),
+        )
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as problem:
         raise errors.Oops('Their form could not be read: ' + (str(getattr(problem, 'reason', '') or problem) or type(problem).__name__)[:160]) from None
     if GOOGLE_FORMS.match(url) and not form_host_allowed(url, broker):

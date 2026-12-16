@@ -244,3 +244,11 @@ class FormCheckTests(FdbCase):
         lower = formcheck.html_form_fields('<form><label for="d">Date of birth (required)</label><input id="d" name="dob"></form>')
         self.assertEqual(lower['fields'][0]['label'], 'Date of birth')
         self.assertEqual(lower['fields'][0]['required'], 'yes')
+
+    def test_check_form_uses_rendered_fallback_for_js_forms(self):
+        broker = {'name': 'JS Broker', 'email': 'privacy@jsbroker.example', 'website': 'https://jsbroker.example'}
+        shell = '<html><body><div id="root"></div><script src="/app.js"></script></body></html>'
+        rendered = '<html><body><form><label for="id_doc">Government ID</label><input id="id_doc" name="id_doc" required></form></body></html>'
+        res = formcheck.check_form('https://jsbroker.example/privacy', broker, read=lambda *_: shell, render=lambda *_: rendered)
+        self.assertEqual(res['made_with'], 'a plain web form')
+        self.assertEqual(res['needs'], ['identity document'])
