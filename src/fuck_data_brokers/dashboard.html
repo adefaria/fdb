@@ -632,13 +632,19 @@ async function openReq(ref) {
   const d = await api('/requests/' + ref);
   const r = d.request;
   document.getElementById('modal-body').innerHTML = `<div class="card-head"><div class="card-title">${esc(d.broker?.name || r.broker)} <span class="mono">${esc(r.ref)}</span></div>` +
-    `<button class="btn btn-sm" onclick="closeModal()">Close</button></div>` +
+    `<div class="btn-row" style="margin:0">${r.state!=='skipped'?`<button class="btn btn-sm btn-warn" onclick="skipReq('${esc(r.ref)}')">Skip</button>`:''}<button class="btn btn-sm" onclick="closeModal()">Close</button></div></div>` +
     `<div class="btn-row" style="margin-bottom:1rem"><input id="their-ref-inp" value="${esc(r.their_ref||'')}" placeholder="Broker's reference #"><button class="btn btn-sm btn-primary" onclick="saveTheirRef('${esc(r.ref)}')">Save Their #</button></div>` +
     `<div class="card-title" style="font-size:.92rem">Timeline</div><div class="snippet">${esc((r.log||[]).join('\n'))}</div>` +
     `<div class="card-title" style="font-size:.92rem">Letter (${esc(r.subject)})</div><div class="snippet">${esc(r.body)}</div>`;
   document.getElementById('modal').classList.add('open');
 }
 function closeModal() { document.getElementById('modal').classList.remove('open'); }
+async function skipReq(ref) {
+  try {
+    await api('/forms/action', { method:'POST', body: JSON.stringify({ ref, action:'skip' }) });
+    toast('Skipped ' + ref); closeModal(); refreshAll(); loadRequests(1);
+  } catch (e) { toast(e.message); }
+}
 async function saveTheirRef(ref) {
   const v = document.getElementById('their-ref-inp').value;
   await api('/requests/' + ref + '/theirs', { method:'POST', body: JSON.stringify({ their_ref: v }) });
