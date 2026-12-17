@@ -599,6 +599,7 @@ async function loadUnsent() {
         `<span class="badge st-draft">${esc(labelText)}</span> ${heldBadge}</div>` +
         `<div class="btn-row" style="margin:0">` +
         `<button class="btn btn-sm btn-ok" onclick="sendSingleDraft('${esc(u.ref)}','${esc(u.label)}',this)">Send</button>` +
+        `<button class="btn btn-sm btn-warn" onclick="dismissDraft('${esc(u.ref)}','${esc(u.label)}',this)">Dismiss</button>` +
         `<button class="btn btn-sm" data-copy="${esc(u.body)}">Copy Letter</button>` +
         `<button class="btn btn-sm" onclick="openReq('${esc(u.ref)}')">Details</button></div></div>` +
         `<div class="mono" style="margin:.35rem 0">To: ${esc(u.to)} • Subject: ${esc(u.subject)}</div>` +
@@ -614,6 +615,18 @@ async function sendSingleDraft(ref, label, btn) {
   try {
     const res = await api('/send', { method:'POST', body: JSON.stringify({ ref, label }) });
     toast('Sent: ' + (res.sent?.join(', ') || ref));
+    refreshAll();
+    loadUnsent();
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast(e.message);
+  }
+}
+async function dismissDraft(ref, label, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await api('/unsent/dismiss', { method:'POST', body: JSON.stringify({ ref, label }) });
+    toast('Dismissed draft: ' + ref);
     refreshAll();
     loadUnsent();
   } catch (e) {
