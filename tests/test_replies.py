@@ -839,3 +839,16 @@ class ReplyTests(FdbCase):
         self.assertEqual(tracker.chase(self.state)['complaints'], [], 'final notice still has its 7 days')
         sheet['notice_due'] = clock.now() - 1
         self.assertEqual([c['ref'] for c in tracker.chase(self.state)['complaints']], [sheet['ref']])
+
+    def test_received_reply_clears_unsent_final_notice(self):
+        request = self.sent_request('california')
+        replies.read_reply(self.state, request['ref'], 'Please provide additional information.')
+        records.clear_mail(self.state, lambda item: item['ref'] == request['ref'], sent=True)
+        second = replies.read_reply(self.state, request['ref'], 'We still need additional information.')
+        self.assertEqual(second['answer']['kind'], 'final_notice')
+        self.assertEqual([m['label'] for m in self.state['mail']], ['final-notice'])
+
+        ack = replies.read_reply(self.state, request['ref'], 'Thank you for contacting us. We have received your request.')
+        self.assertEqual(ack['kind'], 'received')
+        self.assertEqual(self.state['mail'], [])
+        self.assertNotIn('final_notice', request['answers'])

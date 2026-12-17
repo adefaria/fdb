@@ -442,11 +442,13 @@ def read_reply(state, ref, text):
     # "Contact the right team: sales@..., billing@..., privacy@..." names many; the privacy one is ours, not the first.
     moved = next((a for a in named if re.match(PRIVACY_INBOX, a)), named[0] if named else '')
     # Their newer word makes what waits to go to them out of date (issues 49 and 50): a new excuse gets its own answer, and
-    # "done", "nothing held", a bounce or a new address leaves nothing to send. "Received", a link to click or a reply
-    # nobody can read changes nothing, so the mail waiting for them stays.
+    # "done", "nothing held", a bounce or a new address leaves nothing to send. "Received" supersedes any unsent reminder
+    # or final notice, while a link to click or an unclear reply leaves waiting mail untouched.
     out_of_date = bool(moved) or kind in ('done', 'no_record', 'bounced') or kind in templates.ANSWERS
     if out_of_date:  # what they say now replaces it; it is set aside, never counted as sent
         records.clear_mail(state, lambda item: item['ref'] == ref, sent=False)
+    elif kind == 'received':
+        records.clear_mail(state, lambda item: item['ref'] == ref and item['label'] in ('final-notice', 'reminder'), sent=False)
     if moved:  # only an address on the broker's own domain is believed; anything else could be anyone
         broker['email'] = moved
         mine = person.for_broker(profile, broker)

@@ -208,4 +208,23 @@ class AutomationDashboardTests(FdbCase):
         self.assertIn('id="tab-unsent"', html)
         self.assertIn('loadUnsent()', html)
         self.assertIn('sendSingleDraft(', html)
+        self.assertIn('dismissDraft(', html)
         self.assertIn('Send Queue', html)
+
+    def test_dismiss_unsent_followup_draft(self):
+        daemon = server.DaemonController(interval=300, enabled=False)
+        req = self.sent_request()
+        self.state['mail'] = [{'ref': req['ref'], 'label': 'final-notice', 'subject': 'Final', 'body': 'Notice.'}]
+        req['answers'] = ['final_notice']
+        storage.save(self.state)
+
+        code, res = server.handle_api('POST', '/api/unsent/dismiss', {}, json.dumps({'ref': req['ref'], 'label': 'final-notice'}).encode('utf-8'), daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(res['dismissed'], [req['ref'] + ' (final-notice)'])
+
+        code, after = server.handle_api('GET', '/api/unsent', {}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(after['unsent'], [])
+        reloaded = storage.load()
+        self.assertNotEqual(reloaded['requests'][req['ref']]['state'], 'skipped')
+        self.assertEqual(reloaded['requests'][req['ref']]['answers'], [])

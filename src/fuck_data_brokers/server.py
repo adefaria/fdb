@@ -346,6 +346,19 @@ def handle_api(method, path, query, body_bytes, daemon):
                     return 400, {'error': 'Unknown broker action.'}
                 storage.save(state)
                 return 200, res
+            if clean == '/api/unsent/dismiss':
+                ref = (payload.get('ref') or '').strip()
+                label = (payload.get('label') or '').strip()
+                req = state['requests'].get(ref)
+                if not req:
+                    raise errors.Oops('No request with reference ' + str(ref) + '.')
+                if label == 'request' or (not label and req['state'] == 'draft' and not req.get('sent_at')):
+                    roster.skip_brokers(state, ref)
+                    dismissed = [ref + ' (request)']
+                else:
+                    dismissed = records.clear_mail(state, records.follow_up(state, ref, label, 'dismiss'), sent=False)
+                storage.save(state)
+                return 200, {'dismissed': dismissed}
             if clean == '/api/send':
                 cfg = get_config(state)
                 ref = (payload.get('ref') or '').strip()
