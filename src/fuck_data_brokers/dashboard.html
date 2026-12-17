@@ -469,7 +469,8 @@ async function refreshAll() {
     const appFallback = document.getElementById('brandFallback');
     const appMenu = document.getElementById('appMenu');
     if (appWrap && appMenu && Array.isArray(data.app_links) && data.app_links.length) {
-      appMenu.innerHTML = data.app_links.map(a => `<a class="theme-menu-item ${a.active?'active':''}" href="${esc(a.url)}" target="${esc(a.target||'_self')}" ${a.title?`title="${esc(a.title)}"`:''}><span>${esc(a.icon||'')}</span> ${esc(a.label)} ${a.active?'<span class="check">✓</span>':''}</a>`).join('');
+      const sortedLinks = [...data.app_links].sort((a, b) => (a.label || '').localeCompare(b.label || '', undefined, {sensitivity: 'base'}));
+      appMenu.innerHTML = sortedLinks.map(a => `<a class="theme-menu-item ${a.active?'active':''}" href="${esc(a.url)}" target="${esc(a.target||'_self')}" ${a.title?`title="${esc(a.title)}"`:''}><span>${esc(a.icon||'')}</span> ${esc(a.label)} ${a.active?'<span class="check">✓</span>':''}</a>`).join('');
       appWrap.style.display = 'inline-block';
       if (appFallback) appFallback.style.display = 'none';
     }
