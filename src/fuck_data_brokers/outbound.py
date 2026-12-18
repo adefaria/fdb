@@ -157,6 +157,37 @@ def maps_whitelist(target_email, broker_name='', ref='', maps_user='', retention
         return False
 
 
+def maps_unwhitelist(target_email, maps_user=''):
+    """Best-effort removal of FDB-added MAPS whitelist entries once a broker request is finished."""
+    if not target_email or not maps_user or not MAPS_LIB.exists():
+        return False
+    script = (
+        'use MAPS; MAPS::SetContext($ARGV[0]); '
+        'MAPS::FindList(userid => $ARGV[0], type => "white", sender => $ARGV[1]); '
+        'my @seqs; '
+        'while (my $r = MAPS::GetList()) { push @seqs, $r->{sequence} if ($r->{comment} // "") =~ /^FDB:/i; } '
+        'for my $seq (@seqs) { MAPS::DeleteList(userid => $ARGV[0], type => "white", sequence => $seq); }'
+    )
+    try:
+        res = subprocess.run(
+            ['perl', '-I' + str(MAPS_LIB), '-e', script, str(maps_user), str(target_email).lower()],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def maps_cleanup_request(state, request):
+    """Remove FDB's MAPS whitelist entry for a finished request when maps_user is configured."""
+    cfg = state.get('config') or {}
+    maps_user = cfg.get('maps_user', '')
+    if not maps_user or cfg.get('transport') == 'sandbox' or not request:
+        return False
+    email = (state.get('brokers', {}).get(request.get('broker', ''), {}).get('email') or '').strip()
+    return maps_unwhitelist(email, maps_user=maps_user) if email else False
+
+
 def _prepare_wire_message(profile, item):
     sender = item.get('sender') or profile['email']
     message = make_email({**profile, 'email': sender}, item['to'], item['subject'], item['body'], ref=item.get('ref', ''))

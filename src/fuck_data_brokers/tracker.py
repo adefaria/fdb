@@ -285,6 +285,7 @@ def skip_form(state, ref):
         request.pop('via', None)
         request['state'] = 'skipped'
         records.log(request, 'Form skipped by user.')
+    outbound.maps_cleanup_request(state, request)
     return {'skipped': ref_key, 'broker': broker_name}
 
 

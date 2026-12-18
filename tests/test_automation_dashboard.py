@@ -177,6 +177,19 @@ class AutomationDashboardTests(FdbCase):
         self.assertEqual(links[0]['url'], 'https://example-broker.test/opt-out#form')
         self.assertTrue(links[0]['safe_same_domain'])
 
+        from pathlib import Path
+        with mock.patch.object(outbound, 'MAPS_LIB', Path('/tmp')), \
+             mock.patch('fuck_data_brokers.outbound.subprocess.run', return_value=mock.Mock(returncode=0)) as mrun:
+            st_maps = storage.load()
+            st_maps['config'] = {'maps_user': 'andrew', 'transport': 'smtp'}
+            req_done = self.sent_request()
+            st_maps['requests'][req_done['ref']] = req_done
+            st_maps['brokers'][req_done['broker']] = {'name': 'Maps Test Broker', 'email': 'privacy@mapstest.example'}
+            replies.read_reply(st_maps, req_done['ref'], 'Your personal information has been deleted.')
+            self.assertEqual(st_maps['requests'][req_done['ref']]['state'], 'done')
+            self.assertTrue(mrun.called)
+            self.assertIn('privacy@mapstest.example', mrun.call_args[0][0])
+
     def test_unsent_view_and_single_send(self):
         daemon = server.DaemonController(interval=300, enabled=False)
         req1 = self.sent_request()
