@@ -165,7 +165,7 @@ def maps_unwhitelist(target_email, maps_user=''):
         'use MAPS; MAPS::SetContext($ARGV[0]); '
         'MAPS::FindList(userid => $ARGV[0], type => "white", sender => $ARGV[1]); '
         'my @seqs; '
-        'while (my $r = MAPS::GetList()) { push @seqs, $r->{sequence} if ($r->{comment} // "") =~ /^FDB:/i; } '
+        'while (my $r = MAPS::GetList()) { push @seqs, $r->{sequence} if ($r->{comment} // "") =~ /^FDB(?:\\s+reply)?:/i; } '
         'for my $seq (@seqs) { MAPS::DeleteList(userid => $ARGV[0], type => "white", sequence => $seq); }'
     )
     try:
