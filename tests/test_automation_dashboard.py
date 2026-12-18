@@ -190,6 +190,18 @@ class AutomationDashboardTests(FdbCase):
             self.assertTrue(mrun.called)
             self.assertIn('privacy@mapstest.example', mrun.call_args[0][0])
 
+        req_cmp = self.sent_request()
+        self.state['requests'][req_cmp['ref']]['state'] = 'refused'
+        self.state['requests'][req_cmp['ref']]['answers'].append('final_notice')
+        self.state['requests'][req_cmp['ref']]['complaint_filed'] = 1797300000
+        storage.save(self.state)
+        code, cf_res = server.handle_api('GET', '/api/requests', {'state': ['complaint_filed']}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual([r['ref'] for r in cf_res['rows']], [req_cmp['ref']])
+        code, fn_res = server.handle_api('GET', '/api/requests', {'state': ['final_notice']}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual([r['ref'] for r in fn_res['rows']], [req_cmp['ref']])
+
     def test_unsent_view_and_single_send(self):
         daemon = server.DaemonController(interval=300, enabled=False)
         req1 = self.sent_request()

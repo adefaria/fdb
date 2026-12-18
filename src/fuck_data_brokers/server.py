@@ -265,7 +265,13 @@ def handle_api(method, path, query, body_bytes, daemon):
                 for r in state.get('requests', {}).values():
                     broker = state.get('brokers', {}).get(r['broker'], {})
                     name = broker.get('name', r['broker'])
-                    if st_filter and r.get('state') != st_filter:
+                    if st_filter == 'complaint_filed':
+                        if not r.get('complaint_filed'):
+                            continue
+                    elif st_filter == 'final_notice':
+                        if 'final_notice' not in (r.get('answers') or []):
+                            continue
+                    elif st_filter and r.get('state') != st_filter:
                         continue
                     if q and q not in name.lower() and q not in r['ref'].lower() and q not in (r.get('their_ref') or '').lower():
                         continue
@@ -281,6 +287,7 @@ def handle_api(method, path, query, body_bytes, daemon):
                         'due_day': clock.day(r['due_at']) if r.get('due_at') else '',
                         'their_ref': r.get('their_ref', ''),
                         'cycle': r.get('cycle', 1),
+                        'complaint_filed': bool(r.get('complaint_filed')),
                         'repeat_offender': bool(r.get('repeat_offender') or broker.get('repeat_offender')),
                     })
                 rows.sort(key=lambda r: (r['broker'].lower(), r['sent_at'], r['ref']))

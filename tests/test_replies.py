@@ -787,6 +787,16 @@ class ReplyTests(FdbCase):
         )
         self.assertEqual(replies.classify(text), 'no_record')
 
+    def test_use_form_after_final_notice_does_not_reopen_form_queue(self):
+        request = self.sent_request('california')
+        ref = request['ref']
+        self.state['brokers'][request['broker']]['rights_url'] = 'https://broker.example/privacy-request'
+        request['answers'].append('final_notice')
+        request['state'] = 'refused'
+        res = replies.read_reply(self.state, ref, 'Please submit your request through our privacy portal.')
+        self.assertEqual(res['kind'], 'use_form')
+        self.assertEqual(request['state'], 'refused')
+
     def test_a_second_use_our_form_reply_after_the_form_went_in_changes_nothing(self):
         request = self.sent_request('california')
         ref = request['ref']
