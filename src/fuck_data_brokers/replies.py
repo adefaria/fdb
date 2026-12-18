@@ -471,6 +471,9 @@ def read_reply(state, ref, text):
         # Their form already went in, so a second "use our form" reply changes nothing. Such a reply is often a new copy
         # of their autoreply, and a move back to the forms page asks for the form twice and restarts the clock.
         result['meaning'] = 'They point to their web form again, but it was already submitted, so nothing changes.'
+    elif kind in ('use_form', 'bounced') and ('final_notice' in request.get('answers', []) or request.get('complaint_filed') or request.get('complaint_dismissed')):
+        result['meaning'] = 'Final notice or regulator complaint is already on record, so this reply does not reopen the form queue.'
+        records.log(request, 'Kept as ' + request['state'] + ': ignored repeated ' + kind + ' after final notice/complaint.')
     elif kind in ('use_form', 'bounced') and addresses.form_url(broker):
         # You are right here, so filling their form beats arguing about it by email: the form they named, not just their home page.
         request.update(state='form', via='form', body=templates.form_text(profile, request['law'], ref))

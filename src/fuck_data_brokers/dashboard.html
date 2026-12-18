@@ -263,6 +263,9 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
             <option value="refused">Refused</option>
             <option value="id_wall">ID Wall</option>
             <option value="bounced">Bounced</option>
+            <option value="skipped">Skipped</option>
+            <option value="final_notice">Final Notice Sent</option>
+            <option value="complaint_filed">Complaints Filed</option>
           </select>
         </div>
         <div id="req-meta" class="mono"></div>
@@ -682,7 +685,7 @@ async function loadRequests(page = 1) {
   const data = await api(`/requests?q=${q}&state=${st}&page=${page}&size=50`);
   document.getElementById('req-meta').textContent = `${data.total} requests (page ${data.page}/${data.pages})`;
   document.getElementById('req-body').innerHTML = data.rows.map(r => `<tr onclick="openReq('${esc(r.ref)}')">` +
-    `<td class="mono">${esc(r.ref)}</td><td>${esc(r.broker)} ${r.repeat_offender?'<span class="badge">REPEAT</span>':''}</td>` +
+    `<td class="mono">${esc(r.ref)}</td><td>${esc(r.broker)} ${r.repeat_offender?'<span class="badge">REPEAT</span>':''}${r.complaint_filed?'<span class="badge">FILED</span>':''}</td>` +
     `<td><span class="status-pill st-${esc(r.state)}">${esc(r.state_label)}</span></td>` +
     `<td class="mono">${esc(r.sent_day||'—')}</td><td class="mono">${esc(r.their_ref||'—')}</td><td class="mono">#${r.cycle}</td></tr>`).join('');
 }
