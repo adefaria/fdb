@@ -290,6 +290,7 @@ def apply_manual_classification(state, ref, kind, text='', teach_phrase=''):
     if kind in ('done', 'no_record', 'bounced'):
         records.clear_mail(state, lambda m: m['ref'] == ref, sent=False)
         req['state'] = kind
+        outbound.maps_cleanup_request(state, req)
     elif kind == 'received':
         if req['state'] == 'sent':
             req['state'] = 'acknowledged'

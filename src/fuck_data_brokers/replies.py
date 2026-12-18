@@ -499,6 +499,7 @@ def read_reply(state, ref, text):
             records.log(request, 'Asked about the remaining email addresses.')
         else:
             request['state'] = kind
+            outbound.maps_cleanup_request(state, request)
     elif kind == 'received':
         request['state'] = 'acknowledged' if request['state'] == 'sent' else request['state']
     elif kind in templates.ANSWERS:
