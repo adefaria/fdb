@@ -221,16 +221,6 @@ tr:hover td { background: var(--bg-card-hover); cursor: pointer; }
           <button type="button" class="theme-menu-item" onclick="closeMenus();switchTab('settings')"><span>⚙️</span> Settings</button>
         </div>
       </div>
-      <div class="theme-dropdown">
-        <button id="btnThemeToggle" class="btn btn-theme-icon" title="Theme Selection" type="button" aria-haspopup="true" aria-expanded="false">
-          <span id="themeIcon">💻</span>
-        </button>
-        <div id="themeMenu" class="theme-menu">
-          <button type="button" class="theme-menu-item" data-theme-val="light" onclick="selectThemeMode('light')"><span>☀️</span> Light <span class="check">✓</span></button>
-          <button type="button" class="theme-menu-item" data-theme-val="dark" onclick="selectThemeMode('dark')"><span>🌙</span> Dark <span class="check">✓</span></button>
-          <button type="button" class="theme-menu-item" data-theme-val="system" onclick="selectThemeMode('system')"><span>💻</span> System <span class="check">✓</span></button>
-        </div>
-      </div>
     </div>
   </header>
 
@@ -379,25 +369,13 @@ async function api(path, opts = {}) {
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
 }
-const THEME_ICONS = { light: '☀️', dark: '🌙', system: '💻' };
 function applyTheme(choice) {
-  const resolved = choice === 'system'
-    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
-    : choice;
+  const resolved = (choice === 'light' || choice === 'dark')
+    ? choice
+    : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
   document.documentElement.setAttribute('data-theme', resolved);
-  const icon = document.getElementById('themeIcon');
-  if (icon) icon.textContent = THEME_ICONS[choice] || '💻';
-  document.querySelectorAll('.theme-menu-item').forEach(el => {
-    el.classList.toggle('active', el.getAttribute('data-theme-val') === choice);
-  });
-}
-function selectThemeMode(choice) {
-  localStorage.setItem('fdb_theme', choice);
-  applyTheme(choice);
-  document.getElementById('themeMenu')?.classList.remove('active');
 }
 function closeMenus() {
-  document.getElementById('themeMenu')?.classList.remove('active');
   document.getElementById('appMenu')?.classList.remove('active');
   document.getElementById('actionsMenu')?.classList.remove('active');
 }
@@ -413,19 +391,21 @@ document.getElementById('btnAppSwitcher')?.addEventListener('click', e => {
   closeMenus();
   if (!open) document.getElementById('appMenu')?.classList.add('active');
 });
-document.getElementById('btnThemeToggle')?.addEventListener('click', e => {
-  e.stopPropagation();
-  const open = document.getElementById('themeMenu')?.classList.contains('active');
-  closeMenus();
-  if (!open) document.getElementById('themeMenu')?.classList.add('active');
-});
 document.addEventListener('click', closeMenus);
+window.addEventListener('message', event => {
+  if (event.data && event.data.type === 'themeChange' && event.data.theme) {
+    applyTheme(event.data.theme);
+  }
+});
 (function initTheme() {
-  const saved = localStorage.getItem('fdb_theme') || 'system';
+  let saved = 'system';
+  try { saved = localStorage.getItem('user_theme_override') || 'system'; } catch (e) {}
   applyTheme(saved);
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
-      if ((localStorage.getItem('fdb_theme') || 'system') === 'system') applyTheme('system');
+      let override = null;
+      try { override = localStorage.getItem('user_theme_override'); } catch (e) {}
+      if (!override) applyTheme('system');
     });
   }
 })();
