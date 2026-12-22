@@ -138,7 +138,7 @@ class AutomationDashboardTests(FdbCase):
         self.assertIn('summary', run_res)
         self.assertNotIn('error', run_res['summary'])
 
-        item = attention.record_unmatched_email(self.state, ref='req-1', sender='x@y.com', text='hi')
+        item = attention.record_unmatched_email(self.state, ref='req-1', sender='x@example.com', text='hi')
         storage.save(self.state)
         code, dis_res = server.handle_api('POST', '/api/attention/resolve', {}, json.dumps({'id': item['id'], 'action': 'dismiss'}).encode('utf-8'), daemon)
         self.assertEqual(code, 200)
@@ -171,10 +171,10 @@ class AutomationDashboardTests(FdbCase):
         self.assertIn(req_form['broker'], after_skip['skip'])
 
         links = attention.extract_links(
-            'Use https://www.google.com/url?q=https://example-broker.test/opt-out%23form&source=gmail',
-            {'name': 'Example', 'email': 'privacy@example-broker.test', 'website': 'https://example-broker.test'},
+            'Use https://www.google.com/url?q=https://broker.example.com/opt-out%23form&source=gmail',
+            {'name': 'Example', 'email': 'privacy@broker.example.com', 'website': 'https://broker.example.com'},
         )
-        self.assertEqual(links[0]['url'], 'https://example-broker.test/opt-out#form')
+        self.assertEqual(links[0]['url'], 'https://broker.example.com/opt-out#form')
         self.assertTrue(links[0]['safe_same_domain'])
 
         from pathlib import Path
