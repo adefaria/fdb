@@ -357,6 +357,14 @@ class RequestTests(FdbCase):
         self.assertIn('https://portal.example.com/optout', result['answer']['body'])
         self.assertIn('broken and cannot be submitted', result['answer']['body'])
         self.assertEqual([m['label'] for m in self.state['mail']], ['broken-form'])
+        self.assertTrue(request['form_broken'])
+
+        # 1b. If that broken-form email bounces (or they reply use_form again), do not re-queue the broken form.
+        bounce_res = replies.read_reply(self.state, request['ref'], '550 5.1.10 User unknown: dataprivacy@example.com')
+        self.assertEqual(bounce_res['kind'], 'bounced')
+        self.assertEqual(request['state'], 'bounced')
+        self.assertFalse(records.form_waiting(request))
+        self.assertIn('already marked broken', bounce_res['meaning'])
 
         # 2. Form-first request for a broker that also has an email: switches to email draft with form link.
         self.state['brokers']['me-broken'] = {

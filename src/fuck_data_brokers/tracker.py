@@ -282,6 +282,7 @@ def form_broken(state, ref):
     broker = state['brokers'][request['broker']]
     profile = person.for_broker(profile, broker)
     form_url = formcheck.request_form(state, request)
+    request['form_broken'] = True
     records.log(request, 'Their web form is broken' + (' (' + form_url + ')' if form_url else '') + '.')
     if request['sent_at'] and broker.get('email'):
         subject, body = templates.broken_form_letter(profile, broker, request, form_url)

@@ -474,6 +474,14 @@ def read_reply(state, ref, text):
     elif kind in ('use_form', 'bounced') and ('final_notice' in request.get('answers', []) or request.get('complaint_filed') or request.get('complaint_dismissed')):
         result['meaning'] = 'Final notice or regulator complaint is already on record, so this reply does not reopen the form queue.'
         records.log(request, 'Kept as ' + request['state'] + ': ignored repeated ' + kind + ' after final notice/complaint.')
+    elif kind in ('use_form', 'bounced') and (request.get('form_broken') or any('web form is broken' in line.lower() for line in request.get('log', []))):
+        if kind == 'bounced':
+            request['state'] = 'bounced'
+            result['meaning'] = 'Their email bounced and their web form is already marked broken, so this will not be sent back to the forms queue.'
+            records.log(request, 'Email bounced and web form is already marked broken; kept out of forms queue.')
+        else:
+            result['meaning'] = 'They point to their web form again, but it was already marked broken, so nothing changes.'
+            records.log(request, 'Kept as ' + request['state'] + ': ignored use_form because web form is already marked broken.')
     elif kind in ('use_form', 'bounced') and addresses.form_url(broker):
         # You are right here, so filling their form beats arguing about it by email: the form they named, not just their home page.
         request.update(state='form', via='form', body=templates.form_text(profile, request['law'], ref))
