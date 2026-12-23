@@ -269,6 +269,39 @@ def form_refuses_extra(state, ref):
             'meaning': 'This broker publishes no email and its form demands extra personal details. ' + (('Complain to ' + regulator + '. ' + how) if regulator else how)}
 
 
+def form_broken(state, ref):
+    """Their web form is broken (unresponsive submit, error on submit, or broken domain): inform them by email."""
+    request = state['requests'].get(str(ref or '').strip())
+    if not request:
+        raise errors.Oops('No request with reference ' + str(ref) + '.')
+    if not (records.form_waiting(request) or request.get('via') == 'form'):
+        raise errors.Oops('That request is not waiting on a form.')
+    if roster.apps_avoided(state) and roster.is_app(request['broker']) and not request['sent_at']:
+        raise errors.Oops('App platforms (app-*) are currently excluded. Run "apps on" first if you want to email this platform.')
+    profile = person.need_profile(state)
+    broker = state['brokers'][request['broker']]
+    profile = person.for_broker(profile, broker)
+    form_url = formcheck.request_form(state, request)
+    records.log(request, 'Their web form is broken' + (' (' + form_url + ')' if form_url else '') + '.')
+    if request['sent_at'] and broker.get('email'):
+        subject, body = templates.broken_form_letter(profile, broker, request, form_url)
+        request.pop('via', None)
+        request['state'] = 'answered'
+        draft = records.queue(state, profile, broker, request['ref'], 'broken-form', subject, body)
+        return {'ref': request['ref'], 'broker': broker['name'], 'kind': 'broken_form', 'form_url': form_url,
+                'answer': {'to': broker['email'], 'subject': subject, 'body': body, 'draft': draft, 'kind': 'broken_form'},
+                'meaning': 'Broken form reported. Follow-up email placed in Unsent Drafts.'}
+    if broker.get('email'):
+        subject, body = templates.first_letter(profile, broker, request['law'], request['ref'])
+        body = templates.with_broken_form(body, request['ref'], form_url)
+        request.pop('via', None)
+        request.update(state='draft', subject=subject, body=body, draft=outbound.write_draft(profile, broker['email'], subject, body, request['ref'], 'request'))
+        return {'ref': request['ref'], 'broker': broker['name'], 'kind': 'broken_form', 'form_url': form_url, 'answer': None,
+                'meaning': 'Broken form reported. Request switched to email and placed in Unsent Drafts.'}
+    return {'ref': request['ref'], 'broker': broker['name'], 'kind': 'broken_form', 'form_url': form_url, 'answer': None,
+            'meaning': 'This broker publishes no email address, so we cannot email them about their broken form.'}
+
+
 def skip_form(state, ref):
     """Dismiss a queued form request, clear its unsent mail, and skip future requests to this broker."""
     ref_key = str(ref or '').strip()

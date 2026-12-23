@@ -170,6 +170,20 @@ class AutomationDashboardTests(FdbCase):
         self.assertEqual(after_skip['requests'][req_form['ref']]['state'], 'skipped')
         self.assertIn(req_form['broker'], after_skip['skip'])
 
+        req_broken = self.sent_request()
+        self.state['requests'][req_broken['ref']]['state'] = 'form'
+        self.state['requests'][req_broken['ref']]['via'] = 'form'
+        self.state['requests'][req_broken['ref']]['form_url'] = 'https://broken-portal.example.com/form'
+        storage.save(self.state)
+        code, broken_res = server.handle_api('POST', '/api/forms/action', {}, json.dumps({'ref': req_broken['ref'], 'action': 'broken_form'}).encode('utf-8'), daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(broken_res['kind'], 'broken_form')
+        self.assertEqual(broken_res['form_url'], 'https://broken-portal.example.com/form')
+        after_broken = storage.load()
+        self.assertEqual(after_broken['requests'][req_broken['ref']]['state'], 'answered')
+        self.assertEqual([m['label'] for m in after_broken['mail']], ['broken-form'])
+        self.assertIn('https://broken-portal.example.com/form', after_broken['mail'][0]['body'])
+
         links = attention.extract_links(
             'Use https://www.google.com/url?q=https://example-broker.test/opt-out%23form&source=gmail',
             {'name': 'Example', 'email': 'privacy@example-broker.test', 'website': 'https://example-broker.test'},

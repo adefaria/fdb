@@ -330,6 +330,8 @@ def handle_api(method, path, query, body_bytes, daemon):
                     res = tracker.form_demands_id(state, ref)
                 elif action == 'refuse_info':
                     res = tracker.form_refuses_extra(state, ref)
+                elif action == 'broken_form':
+                    res = tracker.form_broken(state, ref)
                 elif action == 'skip':
                     res = tracker.skip_form(state, ref)
                 else:

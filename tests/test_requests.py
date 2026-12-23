@@ -345,6 +345,60 @@ class RequestTests(FdbCase):
         with self.assertRaises(errors.Oops):
             tracker.form_demands_id(self.state, 'req-nope')
 
+    def test_broken_form_switches_to_email_and_includes_form_url(self):
+        # 1. Previously emailed, broker replied pointing to a form, and the form is broken.
+        request = self.sent_request('california')
+        replies.read_reply(self.state, request['ref'], 'Please submit your request at https://portal.example.com/optout.')
+        self.assertEqual(request['state'], 'form')
+        result = tracker.form_broken(self.state, request['ref'])
+        self.assertEqual(result['kind'], 'broken_form')
+        self.assertEqual(result['form_url'], 'https://portal.example.com/optout')
+        self.assertEqual(request['state'], 'answered')
+        self.assertIn('https://portal.example.com/optout', result['answer']['body'])
+        self.assertIn('broken and cannot be submitted', result['answer']['body'])
+        self.assertEqual([m['label'] for m in self.state['mail']], ['broken-form'])
+
+        # 2. Form-first request for a broker that also has an email: switches to email draft with form link.
+        self.state['brokers']['me-broken'] = {
+            'name': 'Broken Form Broker',
+            'email': 'privacy@broken.example.com',
+            'website': 'broken.example.com',
+            'rights_url': 'https://broken.example.com/privacy',
+            'source': 'added by you',
+        }
+        ref = records.new_ref()
+        self.state['requests'][ref] = {
+            'ref': ref, 'broker': 'me-broken', 'law': 'ccpa', 'state': 'draft',
+            'via': 'form', 'subject': 'x', 'body': 'x', 'sent_at': 0, 'due_at': 0, 'answers': [],
+        }
+        result2 = tracker.form_broken(self.state, ref)
+        moved = self.state['requests'][ref]
+        self.assertEqual((moved['state'], 'via' in moved), ('draft', False))
+        self.assertIn('https://broken.example.com/privacy', moved['body'])
+        self.assertIn('broken and cannot be submitted', moved['body'])
+        self.assertIn(ref, [item['ref'] for item in records.unsent(self.state)])
+        self.assertIn('Unsent Drafts', result2['meaning'])
+
+        # 3. No email on file: explains we cannot email them.
+        self.state['brokers']['me-noemail'] = {
+            'name': 'No Email Broker', 'email': '', 'website': 'noemail.example.com',
+            'rights_url': 'https://noemail.example.com/form', 'source': 'added by you',
+        }
+        ref3 = records.new_ref()
+        self.state['requests'][ref3] = {
+            'ref': ref3, 'broker': 'me-noemail', 'law': 'ccpa', 'state': 'form',
+            'via': 'form', 'subject': '', 'body': 'x', 'sent_at': 0, 'due_at': 0, 'answers': [],
+        }
+        result3 = tracker.form_broken(self.state, ref3)
+        self.assertIn('no email address', result3['meaning'])
+
+        # 4. Guards against non-form or missing request.
+        other = tracker.prepare(self.state, 1)[0]
+        with self.assertRaises(errors.Oops):
+            tracker.form_broken(self.state, other['ref'])
+        with self.assertRaises(errors.Oops):
+            tracker.form_broken(self.state, 'req-nope')
+
     def test_one_command_does_the_whole_routine_and_can_run_again_and_again(self):
         self.person('california')
         storage.save(self.state)

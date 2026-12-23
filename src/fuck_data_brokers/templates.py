@@ -98,3 +98,26 @@ ID_WALL = 'Your web form will not accept this request without a government ident
 def with_id_wall(body, ref):
     """A first letter that goes by email because the broker's form demanded ID says why, just before its reference."""
     return body.replace('\n\nReference ' + ref + '.', '\n\n' + ID_WALL + '\n\nReference ' + ref + '.')
+
+
+def broken_form_note(form_url=''):
+    where = ' (' + form_url + ')' if form_url else ''
+    return ('I attempted to submit this request through your web form' + where + ', but the form is broken and cannot be submitted '
+            '(for example, the submit button remains disabled, submission fails with an error, or the page does not load).')
+
+
+def with_broken_form(body, ref, form_url=''):
+    """A first letter that goes by email because the broker's form is broken says why, just before its reference."""
+    note = broken_form_note(form_url) + ' Please fix your web form and act on this written request, made to the address you publish for privacy matters.'
+    return body.replace('\n\nReference ' + ref + '.', '\n\n' + note + '\n\nReference ' + ref + '.')
+
+
+def broken_form_letter(profile, broker, request, form_url=''):
+    subject = request.get('subject') or (laws.LAW_NAME[request['law']] + ' from ' + profile['name'] + ' [' + request['ref'] + ']')
+    return 'Re: ' + subject, '\n\n'.join([
+        'To the privacy contact at ' + broker['name'] + ',',
+        'This concerns my privacy request ' + request['ref'] + ' of ' + clock.day(request['sent_at']) + '.',
+        broken_form_note(form_url),
+        'Please fix your web form and act on this written request using the details already provided in my original email.',
+        profile['name'],
+    ])
