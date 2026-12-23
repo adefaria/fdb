@@ -5,6 +5,8 @@ import errno
 import json
 import os
 import shutil
+import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -65,21 +67,27 @@ def damaged(file, backup):
 
 def save(state):
     file = home() / 'state.json'
-    temp = file.with_suffix('.tmp')
-    temp.touch(mode=0o600)  # closed before anything is in it, not after
-    only_you(temp, 0o600)
-    temp.write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding='utf-8')
-    if file.exists():  # the state as it was before this save: the way back if this file is ever damaged
-        backup = file.with_suffix('.bak')
-        backup.touch(mode=0o600)
-        only_you(backup, 0o600)
-        shutil.copyfile(file, backup)
-    os.replace(temp, file)
+    fd, raw_temp = tempfile.mkstemp(prefix=f'.{file.name}.', suffix='.tmp', dir=file.parent)
+    temp = Path(raw_temp)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            only_you(temp, 0o600)
+            handle.write(json.dumps(state, indent=1, ensure_ascii=False))
+        if file.exists():  # the state as it was before this save: the way back if this file is ever damaged
+            backup = file.with_suffix('.bak')
+            backup.touch(mode=0o600)
+            only_you(backup, 0o600)
+            shutil.copyfile(file, backup)
+        os.replace(temp, file)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
     pages.refresh_pages(state)
 
 
 LOCK_WAIT = 10  # seconds a run waits for another to finish before it says so and stops
-held = 0
+_thread_lock = threading.Lock()
+_thread_state = threading.local()
 
 
 BUSY = {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK}  # what a system says when another run holds the lock
@@ -109,29 +117,40 @@ def one_at_a_time(wait=None):
     each save what it read, and the later save would forget what the earlier one recorded: a letter that went out
     would be a draft again, and would go out twice. The system holds the lock and lets go of it when the run ends,
     however it ends, so a run that crashed never blocks the next."""
-    global held
-    if held:  # this run already has it
-        yield
+    held = getattr(_thread_state, 'held', 0)
+    if held:  # this thread already has it
+        _thread_state.held = held + 1
+        try:
+            yield
+        finally:
+            _thread_state.held -= 1
         return
+    timeout = LOCK_WAIT if wait is None else wait
+    until = time.monotonic() + timeout
+    acquired = _thread_lock.acquire(timeout=max(0.0, timeout)) if timeout > 0 else _thread_lock.acquire(blocking=False)
+    if not acquired:
+        raise errors.Oops('Another run of this tool is still working (a scheduled "auto", or a window you left open in the middle of something). '
+                          'Nothing was changed. Try again when it has finished.')
+    handle = None
     try:
-        handle = open(home() / 'state.lock', 'a+')
-    except OSError:  # a folder that takes no new file: no lock, as before, and the save says what is wrong
-        handle = None
-    try:
-        until = time.monotonic() + (LOCK_WAIT if wait is None else wait)
+        try:
+            handle = open(home() / 'state.lock', 'a+')
+        except OSError:  # a folder that takes no new file: no lock, as before, and the save says what is wrong
+            handle = None
         while handle and not take(handle):
             if time.monotonic() >= until:
                 raise errors.Oops('Another run of this tool is still working (a scheduled "auto", or a window you left open in the middle of something). '
                                   'Nothing was changed. Try again when it has finished.')
             time.sleep(0.2)
-        held += 1
+        _thread_state.held = 1
         try:
             yield
         finally:
-            held -= 1
+            _thread_state.held = 0
     finally:
         if handle:
             handle.close()  # closing the file lets go of the lock
+        _thread_lock.release()
 
 
 def outbox(name):

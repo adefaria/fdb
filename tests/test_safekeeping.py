@@ -10,6 +10,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -103,6 +104,55 @@ class SafekeepingTests(FdbCase):
         storage.save(self.state)
         self.assertEqual(Path(self.folder.name, 'state.bak').read_bytes(), first)
         self.assertNotEqual(Path(self.folder.name, 'state.json').read_bytes(), first)
+
+    def test_two_threads_at_once_never_bypass_lock_or_clobber_temp_file(self):
+        self.person()
+        storage.save(self.state)
+        entered = threading.Event()
+        release = threading.Event()
+        errors_seen = []
+
+        def worker():
+            try:
+                with storage.one_at_a_time(wait=0):
+                    entered.set()
+                    release.wait(timeout=5)
+            except Exception as exc:
+                errors_seen.append(exc)
+
+        first = threading.Thread(target=worker)
+        first.start()
+        self.assertTrue(entered.wait(timeout=5))
+        try:
+            with self.assertRaises(errors.Oops) as ctx:
+                with storage.one_at_a_time(wait=0):
+                    pass
+            self.assertIn('Another run of this tool is still working', str(ctx.exception))
+        finally:
+            release.set()
+            first.join(timeout=5)
+        self.assertEqual(errors_seen, [])
+
+        # Concurrent saves under one_at_a_time serialize cleanly without damaging state.json.
+        save_errors = []
+
+        def saver(idx):
+            try:
+                with storage.one_at_a_time(wait=5):
+                    st = storage.load()
+                    st.setdefault('notes_test', []).append(idx)
+                    storage.save(st)
+            except Exception as exc:
+                save_errors.append(exc)
+
+        threads = [threading.Thread(target=saver, args=(i,)) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+        self.assertEqual(save_errors, [])
+        loaded = storage.load()
+        self.assertEqual(sorted(loaded.get('notes_test', [])), list(range(6)))
 
     def test_a_damaged_state_file_is_never_a_stack_trace_and_never_thrown_away(self):
         self.sent_request()
