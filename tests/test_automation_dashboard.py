@@ -290,3 +290,46 @@ class AutomationDashboardTests(FdbCase):
         html = server.DASHBOARD_FILE.read_text(encoding='utf-8')
         self.assertIn("api('/requests?all=1')", html)
         self.assertIn('(a.ref || \'\').localeCompare(b.ref || \'\')', html)
+
+    def test_ticketing_and_sent_id_replies_auto_attach(self):
+        req1 = self.sent_request()
+        raw_ticket = (
+            'From: 1746136851@tickets.helpdesk.com\r\n'
+            'To: person@example.invalid\r\n'
+            f'Subject: Re: Deletion request [{req1["ref"]}]\r\n'
+            'Message-ID: <ticket-1@helpdesk.com>\r\n'
+            '\r\n'
+            'Your information has been removed as requested.\r\n'
+        ).encode('utf-8')
+        out1 = inbound.ingest_raw(self.state, raw_ticket)
+        self.assertEqual(out1['result']['kind'], 'done')
+        self.assertEqual(self.state['requests'][req1['ref']]['state'], 'done')
+
+        req2 = self.sent_request()
+        req2['sent_ids'] = ['<outbound-xyz@example.invalid>']
+        raw_replied = (
+            'From: support@unrelated-vendor.example.net\r\n'
+            'To: person@example.invalid\r\n'
+            f'Subject: Re: Deletion request [{req2["ref"]}]\r\n'
+            'In-Reply-To: <outbound-xyz@example.invalid>\r\n'
+            'Message-ID: <vendor-2@unrelated-vendor.example.net>\r\n'
+            '\r\n'
+            'Your information has been removed as requested.\r\n'
+        ).encode('utf-8')
+        out2 = inbound.ingest_raw(self.state, raw_replied)
+        self.assertEqual(out2['result']['kind'], 'done')
+        self.assertEqual(self.state['requests'][req2['ref']]['state'], 'done')
+
+        req3 = self.sent_request()
+        raw_forged = (
+            'Authentication-Results: mx.example.invalid; dmarc=fail\r\n'
+            'From: spoofed@tickets.helpdesk.com\r\n'
+            'To: person@example.invalid\r\n'
+            f'Subject: Re: Deletion request [{req3["ref"]}]\r\n'
+            'Message-ID: <forged-3@helpdesk.com>\r\n'
+            '\r\n'
+            'Your information has been removed as requested.\r\n'
+        ).encode('utf-8')
+        out3 = inbound.ingest_raw(self.state, raw_forged)
+        self.assertEqual(out3['result']['kind'], 'unconfirmed')
+        self.assertEqual(self.state['requests'][req3['ref']]['state'], 'sent')

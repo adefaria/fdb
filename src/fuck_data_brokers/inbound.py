@@ -58,6 +58,13 @@ CLOSED = ('done', 'no_record', 'refused', 'bounced')
 # Providers whose bounces come from a sister domain: Gmail's come from googlemail.com.
 SISTER_DOMAINS = ({'gmail.com', 'googlemail.com'}, {'icloud.com', 'me.com', 'mac.com'})
 DAEMONS = ('mailer-daemon', 'postmaster')
+# Third-party ticketing and privacy-portal domains brokers commonly reply through.
+TICKETING_DOMAINS = (
+    'helpdesk.com', 'zendesk.com', 'freshdesk.com', 'helpscout.net',
+    'intercom-mail.com', 'salesforce.com', 'servicenow.com', 'service-now.com',
+    'onetrust.com', 'wirewheel.io', 'transcend.io', 'kustomerapp.com',
+    'frontapp.com', 'hubspot.com',
+)
 
 
 def under(domain, base):
@@ -185,8 +192,10 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None)
         return {'ref': ref, 'broker': broker['name'], 'kind': 'unconfirmed', 'reads_as': reads, 'subject': addresses.printable(message['Subject'])[:200], 'answer': None, 'meaning': meaning}
     # From the broker's own domain, or, where that domain is one anyone can sign up at, from the broker's own address only.
     home = addresses.email_domain(broker.get('email'))
-    theirs = sender == (broker.get('email') or '').lower() or home not in SHARED_MAIL and addresses.plain_domain(sender) == home
-    if bounce or addresses.plain_domain(sender) and theirs:
+    sender_domain = addresses.plain_domain(sender)
+    theirs = sender == (broker.get('email') or '').lower() or home not in SHARED_MAIL and sender_domain == home
+    ticketing = any(under(sender_domain, td) for td in TICKETING_DOMAINS)
+    if bounce or sender_domain and (theirs or carries_sent_id(sent[ref], full) or ticketing):
         return replies.read_reply(state, ref, text)
     meaning = 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'
     attention.record_unmatched_email(state, ref=ref, broker=broker['name'], sender=sender, subject=addresses.printable(message['Subject'])[:200], text=text, reason='stranger_sender', reads_as=replies.classify(text))
