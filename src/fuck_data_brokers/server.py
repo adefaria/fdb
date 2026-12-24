@@ -260,6 +260,7 @@ def handle_api(method, path, query, body_bytes, daemon):
                 q = (query.get('q', [''])[0] or '').strip().lower()
                 st_filter = (query.get('state', [''])[0] or '').strip().lower()
                 page = max(1, int(query.get('page', ['1'])[0] or 1))
+                all_rows = (query.get('all', [''])[0] or '').strip().lower() in ('1', 'true', 'yes')
                 size = max(1, min(200, int(query.get('size', ['50'])[0] or 50)))
                 rows = []
                 for r in state.get('requests', {}).values():
@@ -292,6 +293,8 @@ def handle_api(method, path, query, body_bytes, daemon):
                     })
                 rows.sort(key=lambda r: (r['broker'].lower(), r['sent_at'], r['ref']))
                 total = len(rows)
+                if all_rows:
+                    return 200, {'total': total, 'page': 1, 'pages': 1, 'rows': rows}
                 pages_n = max(1, -(-total // size))
                 page = min(page, pages_n)
                 return 200, {'total': total, 'page': page, 'pages': pages_n, 'rows': rows[(page - 1) * size:page * size]}

@@ -267,3 +267,26 @@ class AutomationDashboardTests(FdbCase):
         reloaded = storage.load()
         self.assertNotEqual(reloaded['requests'][req['ref']]['state'], 'skipped')
         self.assertEqual(reloaded['requests'][req['ref']]['answers'], [])
+
+    def test_requests_all_returns_past_200(self):
+        daemon = server.DaemonController(interval=300, enabled=False)
+        for i in range(205):
+            ref = f'req-{i:08x}'
+            bkey = f'broker-{i:03d}'
+            self.state['brokers'][bkey] = {'name': f'Broker {i:03d}', 'email': f'privacy{i}@example.invalid'}
+            self.state['requests'][ref] = {'ref': ref, 'broker': bkey, 'state': 'sent', 'sent_at': 1000 + i, 'due_at': 2000 + i}
+        storage.save(self.state)
+
+        code, capped = server.handle_api('GET', '/api/requests', {'size': ['200']}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(capped['rows']), 200)
+        self.assertEqual(capped['total'], 205)
+
+        code, all_res = server.handle_api('GET', '/api/requests', {'all': ['1']}, b'', daemon)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(all_res['rows']), 205)
+        self.assertEqual(all_res['total'], 205)
+
+        html = server.DASHBOARD_FILE.read_text(encoding='utf-8')
+        self.assertIn("api('/requests?all=1')", html)
+        self.assertIn('(a.ref || \'\').localeCompare(b.ref || \'\')', html)

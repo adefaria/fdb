@@ -468,8 +468,8 @@ function classifyControls(item, excludeKind) {
 
 async function loadAttention() {
   const el = document.getElementById('tab-attention');
-  const [att, reqs] = await Promise.all([api('/attention'), api('/requests?size=200')]);
-  openRequests = reqs.rows || [];
+  const [att, reqs] = await Promise.all([api('/attention'), api('/requests?all=1')]);
+  openRequests = (reqs.rows || []).slice().sort((a, b) => (a.ref || '').localeCompare(b.ref || ''));
   if (!att.open.length) {
     el.innerHTML = '<div class="card"><div class="card-title">All Clear</div><p style="color:var(--text-muted);margin-top:.35rem">No items require human intervention right now.</p></div>';
     return;
@@ -484,7 +484,9 @@ async function loadAttention() {
         (l.safe_same_domain ? `<button class="btn btn-sm btn-ok" onclick="verifyLink('${esc(item.id)}','${esc(l.url)}')">Verify Link</button>` : `<a class="btn btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">Open Manually</a>`) + `</div>`).join('');
       controls = links + classifyControls(item, 'click_link');
     } else if (item.kind === 'unmatched_email') {
-      const opts = openRequests.map(r => `<option value="${esc(r.ref)}" ${r.ref===item.ref?'selected':''}>${esc(r.ref)} — ${esc(r.broker)}</option>`).join('');
+      const hasMatch = item.ref && openRequests.some(r => r.ref === item.ref);
+      const extraOpt = (item.ref && !hasMatch) ? `<option value="${esc(item.ref)}" selected>${esc(item.ref)} — ${esc(item.broker || 'Unknown')}</option>` : '';
+      const opts = extraOpt + openRequests.map(r => `<option value="${esc(r.ref)}" ${r.ref===item.ref?'selected':''}>${esc(r.ref)} — ${esc(r.broker)}</option>`).join('');
       controls = `<div class="mono" style="color:var(--warn)">From: ${esc(item.sender)} | Reason: ${esc(item.reason)}</div>` +
         `<div class="btn-row"><select id="att-ref-${esc(item.id)}" style="flex:1"><option value="">Select request...</option>${opts}</select>` +
         `<button class="btn btn-sm btn-primary" onclick="attachEmail('${esc(item.id)}')">Attach &amp; Read</button>` +
